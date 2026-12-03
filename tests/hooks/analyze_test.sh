@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for analyze.sh
 #
-# Usage: bash hooks/scripts/analyze_test.sh
+# Usage: bash tests/hooks/analyze_test.sh
 #
 # The hook reads a JSON payload from stdin, runs `dart analyze` on the edited file, and
 # exits 2 with feedback on stderr when analysis fails. Every case runs against a stubbed
@@ -13,7 +13,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/analyze.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/analyze.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "jq is required to run these tests" >&2
