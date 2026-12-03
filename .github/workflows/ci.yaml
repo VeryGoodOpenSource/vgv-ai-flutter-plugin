@@ -53,7 +53,7 @@ jobs:
           npm ci
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Validate Plugin
-        run: claude plugin validate --strict plugin
+        run: claude plugin validate --strict --profile directory plugin
       - name: Eval fixtures are symlinks
         run: |
           set -euo pipefail

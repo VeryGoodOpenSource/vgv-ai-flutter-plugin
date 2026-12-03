@@ -1,4 +1,4 @@
-![VGV AI Flutter Plugin, best-practice skills for Flutter and Dart: a blue pixel texture beside the name, with the VGV logo in the corner](plugin/assets/readme-header.png)
+![VGV AI Flutter Plugin, best-practice skills for Flutter and Dart: a blue pixel texture beside the name, with the VGV logo in the corner](assets/readme-header.png)
 
 # VGV AI Flutter Plugin
 

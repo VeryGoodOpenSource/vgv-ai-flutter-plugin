@@ -1,4 +1,4 @@
-![VGV AI Flutter Plugin, best-practice skills for Flutter and Dart: a blue pixel texture beside the name, with the VGV logo in the corner](assets/readme-header.png)
+![VGV AI Flutter Plugin, best-practice skills for Flutter and Dart: a blue pixel texture beside the name, with the VGV logo in the corner](https://raw.githubusercontent.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/main/assets/readme-header.png)
 
 # VGV AI Flutter Plugin
 
@@ -218,7 +218,7 @@ The Very Good CLI MCP server exposes Very Good CLI commands to Claude.
 
 **Prerequisites:**
 
-- Very Good CLI v1.6.0+ installed: `dart pub global activate very_good_cli`
+- Very Good CLI v1.6.0+ installed, following the [Very Good CLI install instructions](https://cli.vgv.dev)
 - `very_good` must be on your PATH
 
 **How it works:**
