@@ -190,15 +190,16 @@ sync_index() {
 }
 
 # Picks out what is missing or stale, fetches it in one parallel curl run that reuses
-# the connection, then verifies each file before moving it into place. Writes the
-# accepted paths to $TMP/listed and sets COMPLETE=0 when any document did not land.
+# the connection (URL and -o pairs passed as arguments, no config file), then verifies
+# each file before moving it into place. Writes the accepted paths to $TMP/listed and
+# sets COMPLETE=0 when any document did not land.
 sync_docs() {
   local pending=0 budget path url sha bytes i
+  local -a downloads=()
   COMPLETE=1
   mkdir "$TMP/dl" || exit 0
   : > "$TMP/listed"
   : > "$TMP/wanted"
-  : > "$TMP/curl.cfg"
 
   while IFS=$'\t' read -r path url sha bytes; do
     valid_entry "$path" "$url" "$sha" "$bytes" || continue
@@ -206,7 +207,7 @@ sync_docs() {
     [ -f "$MAJOR_DIR/$path" ] && [ "$(sha256 "$MAJOR_DIR/$path")" = "$sha" ] && continue
     pending=$((pending + 1))
     printf '%s\t%s\t%s\t%s\n' "$pending" "$path" "$sha" "$bytes" >> "$TMP/wanted"
-    printf 'url = "%s"\noutput = "%s/dl/%s"\n' "$url" "$TMP" "$pending" >> "$TMP/curl.cfg"
+    downloads+=("$url" -o "$TMP/dl/$pending")
   done < <(jq -r '.docs[] | [.path, .url, .sha256, (.bytes | tostring)] | @tsv' \
     "$TMP/index.json" 2>/dev/null)
 
@@ -214,7 +215,7 @@ sync_docs() {
   budget=$((DEADLINE - SECONDS))
   if [ "$budget" -ge 1 ]; then
     curl "${CURL_OPTS[@]}" --fail --max-time "$budget" \
-      --parallel --parallel-max "$PARALLEL_MAX" -K "$TMP/curl.cfg" >/dev/null 2>&1
+      --parallel --parallel-max "$PARALLEL_MAX" "${downloads[@]}" >/dev/null 2>&1
   fi
   while IFS=$'\t' read -r i path sha bytes; do
     place_verified "$TMP/dl/$i" "$path" "$sha" "$bytes" || COMPLETE=0
