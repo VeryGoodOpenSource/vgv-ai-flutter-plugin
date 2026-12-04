@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for sync-vge-standards.sh
 #
-# Usage: bash hooks/scripts/sync-vge-standards_test.sh
+# Usage: bash tests/hooks/sync-vge-standards_test.sh
 #
 # Every case runs against a stubbed curl that serves files from a local "server"
 # directory, answers If-None-Match with 304, and logs each URL it is asked for. No case
@@ -10,7 +10,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/sync-vge-standards.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/sync-vge-standards.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 PASSED=0
 FAILED=0

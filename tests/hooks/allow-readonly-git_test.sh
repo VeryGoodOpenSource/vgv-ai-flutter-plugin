@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for allow-readonly-git.sh
 #
-# Usage: bash hooks/scripts/allow-readonly-git_test.sh
+# Usage: bash tests/hooks/allow-readonly-git_test.sh
 #
 # The hook reads a JSON payload from stdin containing tool_input.command,
 # then prints a deny JSON on stdout if denied, or exits silently if allowed.
@@ -10,7 +10,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/allow-readonly-git.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/allow-readonly-git.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 PASSED=0
 FAILED=0
