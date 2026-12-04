@@ -78,14 +78,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Read-only git hook tests
-        run: bash plugin/hooks/scripts/allow-readonly-git_test.sh
+        run: bash tests/hooks/allow-readonly-git_test.sh
       - name: Analyze hook tests
-        run: bash plugin/hooks/scripts/analyze_test.sh
+        run: bash tests/hooks/analyze_test.sh
       - name: Block CLI workarounds hook tests
-        run: bash plugin/hooks/scripts/block-cli-workarounds_test.sh
+        run: bash tests/hooks/block-cli-workarounds_test.sh
       - name: Check VGV CLI hook tests
-        run: bash plugin/hooks/scripts/check-vgv-cli_test.sh
+        run: bash tests/hooks/check-vgv-cli_test.sh
       - name: Warn missing MCP hook tests
-        run: bash plugin/hooks/scripts/warn-missing-mcp_test.sh
+        run: bash tests/hooks/warn-missing-mcp_test.sh
       - name: Sync VGE standards hook tests
-        run: bash plugin/hooks/scripts/sync-vge-standards_test.sh
+        run: bash tests/hooks/sync-vge-standards_test.sh

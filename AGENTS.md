@@ -41,19 +41,13 @@ plugin/                # The plugin folder: everything the plugin loads, and all
     hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse)
     scripts/
       allow-readonly-git.sh  # Restricts flutter-reviewer Bash to git diff/status
-      allow-readonly-git_test.sh  # Tests for allow-readonly-git.sh
       analyze.sh         # Runs dart analyze on modified .dart files
-      analyze_test.sh    # Tests for analyze.sh
       block-cli-workarounds.sh  # Prevents direct CLI bypass via Bash
-      block-cli-workarounds_test.sh  # Tests for block-cli-workarounds.sh
       check-vgv-cli.sh   # Validates VGV CLI installed and >= 1.6.0
-      check-vgv-cli_test.sh  # Tests for check-vgv-cli.sh
       format.sh          # Runs dart format on modified .dart files
       sync-vge-standards.sh  # Syncs Very Good Engineering standards into a shared cache
-      sync-vge-standards_test.sh  # Tests for sync-vge-standards.sh
       vgv-cli-common.sh  # Shared utilities for VGV CLI hook scripts
       warn-missing-mcp.sh  # Warns at session start if VGV CLI is missing/outdated
-      warn-missing-mcp_test.sh  # Tests for warn-missing-mcp.sh
   skills/
     accessibility/SKILL.md
     accessibility/references/
@@ -123,6 +117,14 @@ plugin/                # The plugin folder: everything the plugin loads, and all
     very-good-analysis-upgrade/SKILL.md
     very-good-analysis-upgrade/references/
       lint-fixes.md
+tests/                 # Test-only code, kept out of the plugin folder so it never ships
+  hooks/               # Shell tests for plugin/hooks/scripts/, run by the CI Script Tests job
+    allow-readonly-git_test.sh  # Tests for allow-readonly-git.sh
+    analyze_test.sh    # Tests for analyze.sh
+    block-cli-workarounds_test.sh  # Tests for block-cli-workarounds.sh
+    check-vgv-cli_test.sh  # Tests for check-vgv-cli.sh
+    sync-vge-standards_test.sh  # Tests for sync-vge-standards.sh
+    warn-missing-mcp_test.sh  # Tests for warn-missing-mcp.sh
 ```
 
 ## Skill File Format
@@ -240,8 +242,9 @@ payload that the call is its business before deciding, and exits 0 when it is no
 `tool_name` rather than on the presence of a `tool_input` field, since field names such as
 `command` are not unique to one tool.
 
-`plugin/hooks/scripts/*_test.sh` covers the hook scripts and runs in CI under the **Script Tests** job.
-Add cases there when changing hook behavior.
+`tests/hooks/*_test.sh` covers the hook scripts in `plugin/hooks/scripts/` and runs in CI under the
+**Script Tests** job. The tests live outside `plugin/` so they never ship to users or reach the
+plugin directory's validator. Add cases there when changing hook behavior.
 
 ## Maintaining Existing Skills, Hooks, and MCP Tools
 

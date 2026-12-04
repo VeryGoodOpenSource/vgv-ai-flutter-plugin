@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for warn-missing-mcp.sh
 #
-# Usage: bash hooks/scripts/warn-missing-mcp_test.sh
+# Usage: bash tests/hooks/warn-missing-mcp_test.sh
 #
 # The hook takes no input. It prints a warning to stdout when the Very Good CLI is
 # missing, outdated, or present but unable to run, and prints nothing when the CLI is
@@ -11,7 +11,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/warn-missing-mcp.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/warn-missing-mcp.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 PASSED=0
 FAILED=0
