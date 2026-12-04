@@ -11,7 +11,7 @@ description: >
   "only pull in what I use", or a parallel theme system. Triggers on any request naming a package
   of shared widgets and design tokens, such as "create a ui package", "add a design token", or
   "is it fine to import from src".
-allowed-tools: Read Glob Grep Edit Write mcp__very-good-cli__create
+allowed-tools: Read Glob Grep Edit(./**/*.dart) mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__create
 ---
 
 # UI Package

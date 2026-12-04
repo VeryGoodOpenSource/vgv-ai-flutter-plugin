@@ -12,7 +12,7 @@ description: >
   change. A conflict surfaced by a Dart or Flutter SDK bump belongs to dart-flutter-sdk-
   upgrade instead, even when very_good_analysis is the package blocking resolution.
 argument-hint: "[version]"
-allowed-tools: Read Glob Grep Bash
+allowed-tools: Read Glob Grep Bash(curl -s https://pub.dev/api/packages/very_good_analysis) Bash(jq -r *) Bash(flutter pub get *) Bash(dart pub get *) Bash(flutter analyze *) Bash(dart analyze *) Bash(git add *)
 effort: medium
 ---
 

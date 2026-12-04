@@ -12,7 +12,7 @@ description: >
   ships with Flutter 3.x". It owns the whole bump, including the conflicts it surfaces, even
   when the blocking package has a skill of its own.
 argument-hint: "[flutter-version]"
-allowed-tools: Read Glob Grep Edit Write Bash
+allowed-tools: Read Glob Grep Edit(./**/pubspec.yaml) Edit(./.github/workflows/**) Bash(flutter pub get *) Bash(dart pub get *) Bash(flutter analyze *) Bash(dart analyze *) Bash(git diff HEAD --name-only)
 effort: medium
 ---
 

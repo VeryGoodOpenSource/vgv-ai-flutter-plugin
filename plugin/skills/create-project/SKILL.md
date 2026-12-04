@@ -12,7 +12,7 @@ description: >
   or that only hint at what is being built. Missing or ambiguous details are a reason to use
   this skill, not a reason to skip it: it asks the clarifying questions and picks the
   template.
-allowed-tools: mcp__very-good-cli__create mcp__very-good-cli__packages_get
+allowed-tools: mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__create mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__packages_get
 argument-hint: "[template] [project-name]"
 ---
 
