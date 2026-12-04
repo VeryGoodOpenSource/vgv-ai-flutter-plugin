@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* pass document downloads to curl as arguments instead of a -K config file ([#221](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/221)) ([bebd978](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/bebd978cd70c4385ccaeed0ceb852fca846aaf74))
+
+
+### Miscellaneous Chores
+
+* keep hook script tests out of the plugin folder ([#220](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/220)) ([4f2083f](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/4f2083fb1df5cf07177b04093fd48d162727a868))
+
 ## [0.2.0](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.1.1...v0.2.0) (2026-11-25)
 
 
