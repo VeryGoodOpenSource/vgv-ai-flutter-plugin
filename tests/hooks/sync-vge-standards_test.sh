@@ -23,6 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 STUB_BIN="$WORK/bin"
 SERVER="$WORK/server"      # URL path -> file, with an optional <file>.etag sibling
 REQUESTS="$WORK/requests"  # one requested URL per line
+CALLS="$WORK/calls"        # one line per curl call: <parallel 0|1> <number of URLs>
 CACHE_HOME="$WORK/cache"
 ROOT="$CACHE_HOME/very_good_engineering/bundles"
 ORIGIN="https://engineering.verygood.ventures"
@@ -31,29 +32,35 @@ BASE_PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 mkdir -p "$STUB_BIN"
 
 # The stub covers the two ways the hook calls curl: a single conditional GET
-# (-o, -D, -w, -H) and a -K config of url/output pairs. $SERVER/offline makes every
-# request fail the way an unreachable host does.
+# (-o, -D, -w, -H) and one --parallel run of URL/-o pairs passed as arguments.
+# It rejects -K, since the hook must not write a curl config file. $SERVER/offline
+# makes every request fail the way an unreachable host does.
 cat > "$STUB_BIN/curl" <<EOF
 #!/bin/bash
 SERVER="$SERVER"
 REQUESTS="$REQUESTS"
+CALLS="$CALLS"
 ORIGIN="$ORIGIN"
 EOF
 cat >> "$STUB_BIN/curl" <<'EOF'
-out=""; hdr=""; fmt=""; inm=""; cfg=""; url=""
+urls=(); outs=(); hdr=""; fmt=""; inm=""; parallel=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -o) out=$2; shift ;;
+    -o) outs+=("$2"); shift ;;
     -D) hdr=$2; shift ;;
     -w) fmt=$2; shift ;;
     -H) case "$2" in If-None-Match:*) inm=${2#If-None-Match: } ;; esac; shift ;;
-    -K) cfg=$2; shift ;;
+    -K|--config) echo "stub curl: config files are not allowed" >&2; exit 2 ;;
+    --parallel) parallel=1 ;;
     --connect-timeout|--max-time|--max-filesize|--proto|--parallel-max) shift ;;
     -*) ;;
-    *) url=$1 ;;
+    *) urls+=("$1") ;;
   esac
   shift
 done
+[ "${#urls[@]}" -eq "${#outs[@]}" ] \
+  || { echo "stub curl: ${#urls[@]} URLs but ${#outs[@]} -o" >&2; exit 2; }
+echo "$parallel ${#urls[@]}" >> "$CALLS"
 
 serve() { # serve URL OUT HDR -> prints status
   local u=$1 o=$2 h=$3 f etag=""
@@ -70,18 +77,13 @@ serve() { # serve URL OUT HDR -> prints status
   cp "$f" "$o"; echo 200
 }
 
-if [ -n "$cfg" ]; then
-  u=""
-  while IFS= read -r line; do
-    v=${line#*= \"}; v=${v%\"}
-    case "$line" in
-      url*) u=$v ;;
-      output*) serve "$u" "$v" "" >/dev/null || exit 7 ;;
-    esac
-  done < "$cfg"
+if [ "$parallel" = 1 ]; then
+  for i in "${!urls[@]}"; do
+    serve "${urls[$i]}" "${outs[$i]}" "" >/dev/null || exit 7
+  done
   exit 0
 fi
-code=$(serve "$url" "$out" "$hdr") || { [ -n "$fmt" ] && printf '000'; exit 7; }
+code=$(serve "${urls[0]}" "${outs[0]}" "$hdr") || { [ -n "$fmt" ] && printf '000'; exit 7; }
 [ -n "$fmt" ] && printf '%s' "$code"
 exit 0
 EOF
@@ -130,9 +132,10 @@ publish_raw_index() {
 }
 
 reset() {
-  rm -rf "$SERVER" "$CACHE_HOME" "$REQUESTS"
+  rm -rf "$SERVER" "$CACHE_HOME" "$REQUESTS" "$CALLS"
   mkdir -p "$SERVER" "$CACHE_HOME"
   : > "$REQUESTS"
+  : > "$CALLS"
 }
 
 baseline() {
@@ -148,6 +151,7 @@ LAST_OUTPUT=""
 LAST_STATUS=0
 run_hook() {
   : > "$REQUESTS"
+  : > "$CALLS"
   LAST_STATUS=0
   LAST_OUTPUT=$(env -i PATH="$STUB_BIN:$BASE_PATH" HOME="$WORK" XDG_CACHE_HOME="$CACHE_HOME" \
     bash "$HOOK" 2>&1) || LAST_STATUS=$?
@@ -184,6 +188,10 @@ echo "sync-vge-standards"
 echo "  first sync"
 reset; baseline; run_hook
 check "cold cache downloads every document and announces the path" announces_only
+check "documents download in one parallel curl run, passed as arguments" \
+  bash -c '[ "$(grep -c "^1 " "$1")" = 1 ] && grep -qx "1 2" "$1"' _ "$CALLS"
+check "no curl config file is written" \
+  bash -c '! find "$1" -name "*.cfg" | grep -q .' _ "$CACHE_HOME"
 check "documents land at their index path" \
   bash -c '[ "$(cat "$1/1/development/testing.md")" = "# Testing" ] && [ -f "$1/1/architecture/layers.md" ]' _ "$ROOT"
 check "manifest and index ETags are stored next to the content" \
