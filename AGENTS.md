@@ -135,6 +135,16 @@ Every `SKILL.md` follows this structure:
    - `name` _(required)_ — must match the skill's folder name exactly; lowercase letters, numbers, and hyphens only (e.g., `bloc`)
    - `description` _(required)_ — when the skill should be triggered
    - `allowed-tools` _(optional)_ — space-separated list of tools the skill may use (e.g., `Read Glob Grep`)
+     - Never grant bare `Bash`, `Edit` or `Write`. Scope `Bash` to the commands the skill runs
+       (`Bash(flutter pub get *)`, or an exact command such as `Bash(git diff HEAD --name-only)`),
+       and scope edits with `Edit(<path>)`, which also covers `Write` (e.g., `Edit(./**/*.dart)`);
+       a `Write(<path>)` rule matches nothing. The plugin directory refuses a bare `Bash` grant
+     - Name this plugin's MCP tools in their plugin-scoped form,
+       `mcp__plugin_vgv-ai-flutter-plugin_<server>__<tool>`. The bare `mcp__<server>__<tool>`
+       form matches only a server a user added by hand, so it grants nothing for the plugin's own
+       server
+     - Never put `${CLAUDE_PLUGIN_ROOT}` in `allowed-tools`: `vgv_ai_cli` copies the value to other
+       harnesses as written, and they cannot resolve it
    - `argument-hint` _(optional)_ — placeholder hint shown to the user (e.g., `"[file-or-directory]"`)
    - `model` _(optional)_ — model to use **while the skill is active**. The override applies for
      the rest of the current turn and is not saved to settings, so a user on Opus who triggers a

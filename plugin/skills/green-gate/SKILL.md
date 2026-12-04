@@ -12,7 +12,7 @@ description: >
   earlier, calling a 94% package done, or retrying while the same failures repeat. Prefer it over
   the single-gate testing or analysis skills.
 argument-hint: "[directory]"
-allowed-tools: Bash Read Glob Grep Edit Write mcp__dart__analyze_files mcp__dart__dart_format mcp__very-good-cli__test
+allowed-tools: Read Glob Grep Edit(./**/*.dart) Bash(grep *) Bash(rm -f coverage/lcov.info) mcp__plugin_vgv-ai-flutter-plugin_dart__analyze_files mcp__plugin_vgv-ai-flutter-plugin_dart__dart_format mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__test
 effort: medium
 ---
 
@@ -40,8 +40,9 @@ Apply these to all green-gate work:
   through a shell command. The Bash test path (`very_good test`, `flutter test`,
   `dart test`) is hook-blocked by `block-cli-workarounds.sh` and will be denied, and
   `dart analyze` / `dart format` via Bash are redundant with the MCP tools.
-  **The only Bash the loop runs is the fallback `coverage/lcov.info` parse**, and
-  only when the test result carries no `Lines not covered:` block. This MCP-only
+  **The only Bash the loop runs is the fallback `coverage/lcov.info` parse** — `grep`
+  over its `SF`/`LF`/`LH`/`DA` records — and only when the test result carries no
+  `Lines not covered:` block. This MCP-only
   rule is a Claude Code constraint enforced by that hook; the hook does not run on
   other hosts. **Cross-harness fallback:** on a host without the hook and without the
   MCP servers connected, run the equivalent `dart analyze`, `dart format`, and

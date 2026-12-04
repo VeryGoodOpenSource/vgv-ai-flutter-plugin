@@ -12,7 +12,7 @@ description: >
   dependencies for known vulnerabilities or CVEs, an ignored_advisories entry, or pinned versions
   we're exposed to.
 argument-hint: "[file-or-directory]"
-allowed-tools: Read Glob Grep mcp__very-good-cli__packages_check_licenses
+allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__packages_check_licenses
 effort: high
 ---
 

@@ -37,7 +37,7 @@ argument-hint: "[file-or-directory]"   # optional
 | ----- | -------- | ----- |
 | `name` | Yes | Lowercase letters, numbers, and hyphens only; no leading, trailing, or consecutive hyphen; 1-64 chars; **must match the skill's directory name** (enforced in CI by `skills_lint`) |
 | `description` | Yes | Describes when the skill should be triggered |
-| `allowed-tools` | No | Space-separated list of tools the skill may use; a Claude Code permission hint, not a hard cap |
+| `allowed-tools` | No | Space-separated list of tools the skill may use; a Claude Code permission hint, not a hard cap. No bare `Bash`, `Edit` or `Write`: scope them, and name MCP tools in their plugin-scoped form (see `AGENTS.md` → Skill File Format) |
 | `argument-hint` | No | Placeholder hint shown to the user |
 
 After the frontmatter, structure the file as:
