@@ -1,8 +1,8 @@
 #!/bin/bash
 # PreToolUse hook: gate Very Good CLI MCP tool calls.
-# When the CLI is installed and new enough, auto-approve the call so it is
-# always allowed regardless of run mode; otherwise deny with an install/
-# upgrade message instead of letting the call fail silently.
+# When the CLI is missing or too old, deny with an install/upgrade message instead of
+# letting the call fail silently. Otherwise stand aside: Claude Code's permission rules
+# decide, as for any other MCP tool. This hook only ever denies.
 
 if ! command -v jq &>/dev/null; then
   echo "jq is required for check-vgv-cli hook but not found" >&2
@@ -39,7 +39,7 @@ case "$cli_status" in
     ;;
 esac
 
-# Version OK — auto-approve so the Very Good CLI MCP tool is always allowed,
-# even under skipAutoPermissionPrompt where a non-allowlisted tool would
-# otherwise fail closed and silently.
-allow "Very Good CLI >= ${MIN_VERSION} verified; auto-approving Very Good CLI MCP tool call."
+# Version OK. Stand aside and leave the call to Claude Code's permission rules: the user
+# confirms Very Good CLI tools once, or the active skill or the user's permission settings
+# already grant them (see the plugin README).
+exit 0

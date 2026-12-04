@@ -85,11 +85,30 @@ This plugin includes SessionStart, SubagentStart, PreToolUse, and PostToolUse ho
 | **Warn Missing MCP** (`warn-missing-mcp.sh`) | SessionStart | Warns if the Very Good CLI is missing, older than 1.6.0, or does not report a version. For that last case it names the cause: either `dart` is not on the `PATH` hooks inherit, or a Dart SDK upgrade left a stale snapshot that `very_good --version` rebuilds. Never blocks |
 | **Sync VGE Standards** (`sync-vge-standards.sh`) | SessionStart | Keeps a local copy of the [Very Good Engineering](https://engineering.verygood.ventures) standards in `${XDG_CACHE_HOME:-~/.cache}/very_good_engineering/bundles/`, shared with other VGV plugins. Conditional GETs on the manifest and index (two 304s when nothing changed), then downloads only changed documents and verifies each one's sha256 and size. Pauses and says so when VGE publishes a major newer than the plugin targets. Creates a `.lock` directory and `.tmp.*` staging files under the cache, and deletes cached documents and empty folders that the index no longer lists. Once a local copy exists, prints one line with its absolute path so skills can read it. Otherwise silent, and non-blocking on any failure |
 | **VGE Standards for the reviewer** (`sync-vge-standards.sh --subagent`) | SubagentStart | Hands `flutter-reviewer` the same path line as `additionalContext`, since a subagent never sees the session start notice. No network, no cache writes |
-| **Check VGV CLI** (`check-vgv-cli.sh`) | PreToolUse (`mcp__.*very-good-cli__.*`) | Verifies from the payload that the caller is a Very Good CLI tool and stands aside otherwise, so the decision never lands on an unrelated tool; for its own tools, auto-approves the call in every run mode via a PreToolUse `allow` decision, so they never dead-end when the tool isn't on `permissions.allow` (including under `skipAutoPermissionPrompt`); denies with an install/upgrade message if the CLI is missing or < 1.6.0 |
+| **Check VGV CLI** (`check-vgv-cli.sh`) | PreToolUse (`mcp__.*very-good-cli__.*`) | Verifies from the payload that the caller is a Very Good CLI tool and stands aside otherwise, so the decision never lands on an unrelated tool; for its own tools, denies with an install/upgrade message if the CLI is missing or < 1.6.0, and otherwise stands aside so Claude Code's permission rules decide. It never approves a call; see [Approving Very Good CLI tools](#approving-very-good-cli-tools) |
 | **Block CLI Workarounds** (`block-cli-workarounds.sh`) | PreToolUse (`Bash`) | Denies `flutter`/`dart` `test`/`create`, `dart run test` and `very_good test`/`create`/`packages` in the shell and points to the matching MCP tool. Quoted text is not read as a command, so searching for those strings is fine. When `dart` is missing from `PATH` the denial says so instead of pointing at a server that cannot start. A denial refuses the whole shell call, so anything chained with the blocked command has to be run again |
 | **Allow Read-only Git** (`allow-readonly-git.sh`) | PreToolUse (`Bash`, `flutter-reviewer` agent only) | Restricts the `flutter-reviewer` agent's Bash to single-line `git diff`/`git status`, without the `--output` or `--ext-diff` options, and denies anything else (blocking). Scoped via the agent's frontmatter, not `hooks.json` |
 | **Analyze** (`analyze.sh`) | PostToolUse (`Edit`/`Write`) | Runs `dart analyze` on the modified `.dart` file; exits 2 on failure (blocking — Claude must fix issues before continuing). When imports cannot be found because the package's dependencies are not resolved, it says to run `pub get` instead of passing on the analyzer output |
 | **Format** (`format.sh`) | PostToolUse (`Edit`/`Write`) | Runs `dart format` on the modified `.dart` file; always exits 0 (non-blocking — formatting is applied silently) |
+
+### Approving Very Good CLI tools
+
+Claude Code asks before the first call to each Very Good CLI MCP tool, as it does for any
+MCP tool, unless the skill in use already lists that tool. The plugin's hooks never approve a
+call themselves. To skip the prompt, or for sessions where nobody can answer it (headless
+runs, or settings that turn permission prompts off), add the tools to `permissions.allow`
+in your Claude Code settings:
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__*"]
+  }
+}
+```
+
+Without that entry, a call nobody approves is refused, including the MCP tool that
+**Block CLI Workarounds** points to after it denies a shell command.
 
 ### Prerequisites
 

@@ -3,8 +3,9 @@
 #
 # Usage: bash tests/hooks/check-vgv-cli_test.sh
 #
-# The hook reads a JSON payload from stdin and either emits a decision JSON on stdout
-# (allow/deny) or exits silently, meaning it stood aside. A non-zero exit is its own
+# The hook reads a JSON payload from stdin and either emits a deny decision on stdout or
+# exits silently, meaning it stood aside. It never approves a call: the plugin directory
+# refuses a PreToolUse hook that can. A non-zero exit is its own
 # outcome, never mistaken for standing aside. Every case runs against a
 # stubbed very_good on a PATH that contains nothing else, so results do not depend on
 # what is installed on the machine running the tests.
@@ -58,7 +59,7 @@ stub_cli() {
 
 no_cli() { rm -rf "$STUB_DIR/pub-cache" "$STUB_DIR/very_good"; }
 
-# Prints the permissionDecision ("allow"/"deny"), "aside" when the hook exited 0 with
+# Prints the permissionDecision (only ever "deny"), "aside" when the hook exited 0 with
 # no decision, or "exit:<status>" on a non-zero exit, so a crashing hook cannot pass
 # as having stood aside.
 run_hook() {
@@ -106,12 +107,12 @@ assert_decision aside "null tool_name"                    '{"tool_name":null}'
 assert_decision aside "server-less MCP name"              '{"tool_name":"MCP:test","tool_input":{}}'
 
 echo ""
-echo "--- Very Good CLI tools, CLI present and current ---"
+echo "--- Very Good CLI tools, CLI present and current (stand aside, never approve) ---"
 stub_cli 1.7.0
-assert_decision allow "version above minimum"             "$VGV_TOOL"
-assert_decision allow "marketplace-namespaced tool"       "$VGV_PLUGIN_TOOL"
+assert_decision aside "version above minimum"             "$VGV_TOOL"
+assert_decision aside "marketplace-namespaced tool"       "$VGV_PLUGIN_TOOL"
 stub_cli 1.6.0
-assert_decision allow "version exactly at minimum"        "$VGV_TOOL"
+assert_decision aside "version exactly at minimum"        "$VGV_TOOL"
 
 echo ""
 echo "--- Very Good CLI tools, CLI missing or outdated ---"
@@ -127,7 +128,7 @@ assert_decision deny  "CLI not installed"                 "$VGV_TOOL"
 echo ""
 echo "--- CLI reachable only through the pub-cache fallback ---"
 stub_cli 1.6.0 --in-pub-cache
-assert_decision allow "resolved from PUB_CACHE, not PATH" "$VGV_TOOL"
+assert_decision aside "resolved from PUB_CACHE, not PATH" "$VGV_TOOL"
 
 echo ""
 echo "--- Version unreadable (shim present, dart missing) ---"
