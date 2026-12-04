@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for block-cli-workarounds.sh
 #
-# Usage: bash hooks/scripts/block-cli-workarounds_test.sh
+# Usage: bash tests/hooks/block-cli-workarounds_test.sh
 #
 # The hook reads a JSON payload from stdin. It exits 0 with a deny decision on stdout
 # when the command is blocked, or exits 0 with no output when it stands aside. Every
@@ -13,7 +13,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/block-cli-workarounds.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/block-cli-workarounds.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 PASSED=0
 FAILED=0

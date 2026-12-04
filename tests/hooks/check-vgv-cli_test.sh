@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for check-vgv-cli.sh
 #
-# Usage: bash hooks/scripts/check-vgv-cli_test.sh
+# Usage: bash tests/hooks/check-vgv-cli_test.sh
 #
 # The hook reads a JSON payload from stdin and either emits a decision JSON on stdout
 # (allow/deny) or exits silently, meaning it stood aside. A non-zero exit is its own
@@ -12,7 +12,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$SCRIPT_DIR/check-vgv-cli.sh"
+HOOKS_DIR="$(cd "$SCRIPT_DIR/../../plugin/hooks/scripts" && pwd)"
+HOOK="$HOOKS_DIR/check-vgv-cli.sh"
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 1; }
 
 PASSED=0
 FAILED=0
