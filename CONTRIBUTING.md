@@ -261,7 +261,7 @@ Then, inside a session:
 Run the same check CI runs, from the repository root:
 
 ```bash
-claude plugin validate --strict --profile directory plugin
+claude plugin validate plugin
 ```
 
 This validates the manifest, skill frontmatter, hook JSON, MCP config, and file
@@ -272,7 +272,7 @@ above.
 
 | Symptom | Likely cause | Fix |
 | --------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
-| Skill missing from `/help` | Invalid frontmatter, or `name` doesn't match the folder | Run `claude plugin validate --strict --profile directory plugin` and fix the reported error |
+| Skill missing from `/help` | Invalid frontmatter, or `name` doesn't match the folder | Run `claude plugin validate plugin` and fix the reported error |
 | MCP server "executable not found" | `dart` or `very_good` not on `PATH` | Install the SDK / activate the CLI, then verify with `which` |
 | Hook never fires | `jq` not installed, or script lacks `+x` / a shebang | Install `jq`; `chmod +x` the script and add `#!/bin/bash` |
 | `${CLAUDE_PLUGIN_ROOT}` not resolving | Session not launched via `--plugin-dir` (or restart pending) | Restart with `claude --plugin-dir plugin` from the repo root |
@@ -287,7 +287,7 @@ Every pull request runs the following checks automatically:
 | Markdown quality | Lints all `*.md` files with markdownlint-cli2 | `config/custom.markdownlint.jsonc` |
 | Spelling | Runs cspell on all `*.md` files | `config/cspell.json` |
 | Skills Lint | Validates **every** `SKILL.md`'s frontmatter, structure, and linked paths against the Agent Skills spec, so a malformed skill fails the build instead of silently vanishing on another host | `skills_lint.yaml` |
-| Plugin validation | Validates and test-installs the plugin | `claude plugin validate --strict --profile directory plugin` |
+| Plugin validation | Validates and test-installs the plugin | `claude plugin validate --strict plugin` |
 | Script tests | Runs the hook scripts' own test suites | `plugin/hooks/scripts/*_test.sh` |
 
 Evals do **not** run on a pull request. They call real models, so they run after a merge

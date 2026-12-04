@@ -8,8 +8,6 @@ VGV AI Flutter Plugin provides best-practices skills for Flutter and Dart develo
 
 ```text
 skills_lint.yaml         # skills_lint rule severities, read by the CI Skills Lint job
-assets/
-  readme-header.png    # README banner, kept out of the plugin folder
 docs/                  # Gitignored, local only
   plan/                # Planning and design documents
 evals/                 # `claude plugin eval` suite — all 15 skills, 110 cases
@@ -34,9 +32,11 @@ plugin/                # The plugin folder: everything the plugin loads, and all
   README.md            # Plugin README: installation, skills, hooks, MCP tools
   .claude-plugin/
     plugin.json          # Plugin manifest (name, version, keywords)
-    icon.png             # Directory listing icon, set as `icon` in plugin.json
   agents/
     flutter-reviewer.md  # Read-only Flutter code reviewer subagent
+  assets/
+    icon.png             # Plugin directory listing icon, set as `icon` in plugin.json
+    readme-header.png    # README banner
   hooks/
     hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse)
     scripts/
