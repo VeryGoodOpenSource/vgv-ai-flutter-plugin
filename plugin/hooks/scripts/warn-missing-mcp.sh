@@ -12,11 +12,11 @@ source "$SCRIPT_DIR/vgv-cli-common.sh"
 cli_status=$(check_vgv_cli)
 case "$cli_status" in
   not_installed)
-    echo "⚠️ Very Good CLI is not installed. The Very Good CLI MCP server will not work without Very Good CLI >= ${MIN_VERSION}. Install with: dart pub global activate very_good_cli"
+    echo "⚠️ Very Good CLI is not installed. The Very Good CLI MCP server will not work without Very Good CLI >= ${MIN_VERSION}. Install it by following the instructions at https://cli.vgv.dev/docs/overview#installing"
     ;;
   outdated:*)
     version="${cli_status#outdated:}"
-    echo "⚠️ Very Good CLI ${version} is too old. The Very Good CLI MCP server requires >= ${MIN_VERSION}. Update with: dart pub global activate very_good_cli"
+    echo "⚠️ Very Good CLI ${version} is too old. The Very Good CLI MCP server requires >= ${MIN_VERSION}. Update it by following the instructions at https://cli.vgv.dev/docs/overview#installing"
     ;;
   dart_missing)
     echo "ℹ️ Very Good CLI is installed but its version could not be verified here: dart is not on the PATH this hook inherits, so ${MIN_VERSION}+ could not be confirmed. If the Very Good CLI MCP tools answer, disregard this and carry on. If they do not, this is the likely cause. Put the Dart SDK bin directory on the PATH your login shell always exports, or start Claude Code from a shell where dart already resolves, then begin a new session."
