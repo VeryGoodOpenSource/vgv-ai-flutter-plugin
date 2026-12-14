@@ -25,49 +25,20 @@
 
 ## Page/View Pattern
 
+The Page/View split, the `@visibleForTesting` View constructor, and the View test with a mocked
+bloc are the VGE standard `development/ui/widgets.md`. Read it before writing a page.
+
+Bloc-specific additions on top of it:
+
+- Dispatch the initial event in `create` with a cascade
+- Consume each state in the View with `BlocBuilder` and an exhaustive `switch`; how to model those
+  states is `development/state_management/bloc_state_handling.md`
+
 ```dart
-class TodosPage extends StatelessWidget {
-  const TodosPage({super.key});
-
-  static Route<void> route() {
-    return MaterialPageRoute(builder: (_) => const TodosPage());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => TodosBloc(
-        todoRepository: context.read<TodoRepository>(),
-      )..add(const TodosSubscriptionRequested()),
-      child: const TodosView(),
-    );
-  }
-}
-
-class TodosView extends StatelessWidget {
-  const TodosView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Todos')),
-      body: BlocBuilder<TodosBloc, TodosState>(
-        builder: (context, state) {
-          return switch (state.status) {
-            TodosStatus.initial || TodosStatus.loading =>
-              const Center(child: CircularProgressIndicator()),
-            TodosStatus.success =>
-              ListView.builder(
-                itemCount: state.todos.length,
-                itemBuilder: (context, index) =>
-                    TodoListTile(todo: state.todos[index]),
-              ),
-            TodosStatus.failure =>
-              Center(child: Text('Error: ${state.error}')),
-          };
-        },
-      ),
-    );
-  }
-}
+BlocProvider(
+  create: (context) => TodosBloc(
+    todoRepository: context.read<TodoRepository>(),
+  )..add(const TodosSubscriptionRequested()),
+  child: const TodosView(),
+);
 ```

@@ -6,11 +6,24 @@ before writing one. This file covers only tagging and running.
 
 ## Tagging Golden Tests
 
-Use the library-level `@Tags` annotation so that every test in the file is tagged:
+Tag each golden test with `tags: [TestTag.golden]`, as VGE `development/testing/testing_golden_file.md`
+shows under "Tag golden tests". Alchemist's `tags` parameter is a `List<String>`, so wrap the
+constant in a list:
 
 ```dart
-@Tags([TestTag.golden])
-library;
+goldenTest(
+  'renders correctly',
+  fileName: 'my_widget',
+  tags: [TestTag.golden],
+  builder: () => GoldenTestGroup(
+    children: [
+      GoldenTestScenario(
+        name: 'default',
+        child: const MyWidget(),
+      ),
+    ],
+  ),
+);
 ```
 
 ## Running and Updating Goldens

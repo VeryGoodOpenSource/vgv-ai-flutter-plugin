@@ -50,8 +50,8 @@ the synced copy, apply the Core Standards above.
 
 ## ARB File Format
 
-ARB files support simple strings, placeholders, and ICU plural syntax. See
-[references/setup.md](references/setup.md) for an example of each.
+For simple strings, see `development/internationalization/localization.md`. See
+[references/setup.md](references/setup.md) for placeholder and ICU plural examples.
 
 ## Reusable Widget Strategy
 
@@ -95,11 +95,9 @@ showDialog<bool>(
 
 ### Adding a New String
 
-1. Add the key-value pair to the template ARB file (`app_en.arb`)
-2. Add the `@key` metadata with description and placeholders if needed
-3. Add translations in all other ARB files
-4. Run `flutter gen-l10n`
-5. Use via `context.l10n.newKey`
+Follow the steps in `development/internationalization/localization.md`, and add the `@key`
+metadata with a description and placeholders, if any, next to every key in the template ARB
+file (`app_en.arb`).
 
 ### Pluralization
 
@@ -110,5 +108,5 @@ showDialog<bool>(
 
 ## Additional Resources
 
-- [references/setup.md](references/setup.md) — ARB file format examples
+- [references/setup.md](references/setup.md) — ARB placeholder and plural examples
 - [references/directionality.md](references/directionality.md) — `matchTextDirection` on `IconData` vs `Image`

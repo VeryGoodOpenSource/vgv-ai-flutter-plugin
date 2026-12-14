@@ -367,9 +367,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
 ## Presentation Layer: Page and View
 
-The feature exposes one barrel. `profile_bloc.dart` already exports its event and state files
-through `part of`, so the `bloc/` folder gets no barrel of its own.
-
 **`lib/profile/profile.dart`**
 
 ```dart
@@ -408,12 +405,15 @@ class const ProfilePage({required final String userId, super.key})
 
 **`lib/profile/view/profile_view.dart`**
 
+`AppSpacing` is the app's spacing class from VGE `development/ui/theming.md`.
+
 ```dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:my_app/profile/profile.dart';
 
 class ProfileView extends StatelessWidget {
+  @visibleForTesting
   const ProfileView({super.key});
 
   @override
@@ -428,7 +428,7 @@ class ProfileView extends StatelessWidget {
                 child: CircularProgressIndicator(),
               ),
             ProfileSuccess(:final user) => Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -436,7 +436,7 @@ class ProfileView extends StatelessWidget {
                       user.displayName,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(user.email),
                   ],
                 ),

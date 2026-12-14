@@ -160,7 +160,7 @@ SizedBox(
 // After
 IconButton(
   onPressed: onClose,
-  tooltip: 'Close order summary',
+  tooltip: context.l10n.closeOrderSummaryTooltip,
   iconSize: 24,
   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
   icon: const Icon(Icons.close),

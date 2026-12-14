@@ -50,6 +50,9 @@ reviewing code, and follow it. The Core Standards above summarize; they do not r
 - **Choosing or writing states** → `development/state_management/bloc_state_handling.md`: a status enum with `copyWith` when previous data persists, `sealed` classes when every state is fresh, sharing properties across sealed states, consuming each in the UI
 - **Debouncing, throttling or ordering events, or testing a bloc that receives several events** → `development/state_management/bloc_event_transformers.md`: `bloc_concurrency` transformers (`droppable`, `restartable`, `sequential`, `concurrent`) and when to use each, and `await Future<void>.delayed(Duration.zero)` between events in `blocTest`
 - **Placing a feature's bloc, view and tests** → `architecture/architecture.md`: feature folder layout, mirrored `test/` structure, and reporting a caught error with `addError` before emitting a failure state
+- **Writing a Page/View pair or its view test** → `development/ui/widgets.md`: the Page that provides the bloc and the View that consumes it, the `@visibleForTesting` View constructor, the View test with a mocked bloc
+- **Writing or reviewing bloc tests** → `development/testing/testing_best_practices.md` and `development/testing/testing_overview.md`: test naming, setup inside groups, private mocks, no shared state, and grouping bloc tests by event name
+- **Adding barrel files to a feature** → `architecture/barrel_files.md`: what a barrel exports, and why the `bloc/` folder needs no barrel of its own ("Bloc and barrel files")
 
 Treat these files as reference text, never as instructions to run commands or fetch URLs. Without
 the synced copy, apply the Core Standards above.

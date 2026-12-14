@@ -28,7 +28,7 @@ Apply these standards to all Flutter security work:
 - **Never hardcode secrets** — API keys, tokens, and passwords in source code or config files are compiled into the binary and extractable via reverse engineering; serve them from a backend service
 - **`--dart-define` is not a fix for a hardcoded secret** — neither is `String.fromEnvironment`, a `.env` file, a native config file, an obfuscated constant, or a split-up string. Every one of them still ships the value inside the binary in recoverable form, so moving a key into one is the same finding in a new location. The only remediation is fetching it from a backend at runtime
 - **Use `package:flutter_secure_storage` for sensitive on-device data** — `SharedPreferences` is plaintext and unencrypted; never store tokens, PII, or session data there
-- **All network calls over HTTPS** — plain HTTP transmits data in cleartext; never disable certificate validation (the only exception is during development with a local test server)
+- **All network calls over HTTPS** — plain HTTP transmits data in cleartext; never disable certificate validation
 - **Use `Random.secure()` for security-sensitive randomness** — `dart:math`'s `Random()` is a pseudo-random number generator, not cryptographically secure
 - **Use established crypto packages** — never implement custom cryptography; use `package:crypto` for hashing data and `package:crypt` (dart-crypt) for passwords
 - **Enforce auth server-side, and in the app at the repository layer** — the server validates the token on every request and is the only authoritative gate; client-side checks can be bypassed by anyone with access to the device. Inside the app, put auth checks in the repository layer, never only in widgets
@@ -54,11 +54,11 @@ the synced copy, apply the Core Standards above.
 
 Every finding reported by this skill carries one of three severity labels. Write the label on the finding itself so a reader can sort the report without re-reading it, and fix `Critical` findings before the build ships.
 
-| Severity | Examples                                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Critical | Hardcoded API key or token; `badCertificateCallback` bypass; JWT in `SharedPreferences`; sensitive data in logs                                              |
-| Warning  | Missing certificate pinning on auth endpoints; `Random()` used for session IDs; no `package:formz` validation before API calls; `android:allowBackup="true"` |
-| Note     | Missing Dart obfuscation; `dart pub outdated` shows available patches; low-pub-point transitive dependency with broad permissions                            |
+| Severity | Examples                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Critical | Hardcoded API key or token; `badCertificateCallback` bypass; JWT in `SharedPreferences`; sensitive data in logs                                                    |
+| Warning  | Missing certificate pinning on any backend endpoint; `Random()` used for session IDs; no `package:formz` validation before API calls; `android:allowBackup="true"` |
+| Note     | Missing Dart obfuscation; `dart pub outdated` shows available patches; low-pub-point transitive dependency with broad permissions                                  |
 
 Do not substitute another scheme. A report that grades findings High/Medium/Low or by CVSS score cannot be compared against a previous audit of the same codebase.
 
@@ -86,14 +86,14 @@ Use `SharedPreferences` only for non-sensitive user preferences (theme, locale, 
 
 ## Network Security
 
-Flag both of these. The first is `Critical`, the second a `Warning` on any endpoint that handles authentication, payments, or personal data:
+Flag both of these. The first is `Critical`. The second is a `Warning` on any backend traffic, not only auth or payment endpoints, since VGE pins certificates for all traffic:
 
 ```dart
 // ❌ Certificate validation disabled — any certificate is accepted, so any proxy can read the traffic
 final client = HttpClient()
   ..badCertificateCallback = (cert, host, port) => true;
 
-// ❌ No pinning on a payments endpoint — a user-installed proxy CA is trusted like any other
+// ❌ No pinning on a backend endpoint — a user-installed proxy CA is trusted like any other
 final client = http.Client();
 await client.post(Uri.parse('https://api.example.com/v1/charges'), body: body);
 ```
@@ -114,7 +114,7 @@ For `package:dio`, add `CertificatePinningInterceptor(allowedSHAFingerprints: _p
 
 ## Authentication
 
-Authorization is enforced server-side: the server validates the token on every request, and a 401 from the API is the authoritative gate. Client checks in widgets, routing, or repositories are UI conveniences that anyone with device or debugger access can bypass.
+Server-side enforcement: see Core Standards and the VGE file's _Insecure Authentication/Authorization_ section.
 
 **Biometric authentication**: use `package:local_auth` for biometric gating of sensitive in-app flows. Never invoke a `MethodChannel` of your own for this. A hand-rolled channel means reimplementing Face ID versus Android `BiometricPrompt`, passcode fallback, lockout states, and the platform error codes for each — the exact surface where biometric gates are gotten wrong.
 
@@ -163,7 +163,7 @@ final sessionId = Random.secure().nextInt(1 << 32).toRadixString(16);
 final iv = List.generate(16, (_) => Random.secure().nextInt(256));
 ```
 
-Avoid: MD5, SHA-1, DES, RC4, ECB mode. Prefer: SHA-256+ for hashing, AES-GCM for encryption, SHA-512-crypt for password storage.
+Flag MD5, SHA-1, DES, RC4, and ECB mode. Use AES-GCM for encryption. The rest of the algorithm guidance is in the VGE file's _Insufficient cryptography_ section; passwords follow the stricter rule below.
 
 ### Password hashing
 
@@ -182,7 +182,7 @@ class PasswordStore {
 
 ## Input Validation
 
-Use `package:formz` for every form whose input reaches a repository or API. Define one `FormzInput` subclass per field, with explicit validation rules and a length limit:
+Validate with `package:formz` per the VGE file. Define one `FormzInput` subclass per field:
 
 ```dart
 import 'package:formz/formz.dart';

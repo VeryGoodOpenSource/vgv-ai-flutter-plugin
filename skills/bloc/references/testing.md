@@ -13,6 +13,9 @@
 | `errors`  | `() => List<Matcher>` | Expected errors thrown                        |
 | `wait`    | `Duration`            | Wait duration before asserting (for debounce) |
 
+Group `blocTest`s inside the class group: by event name for a Bloc, by method name for a Cubit
+(VGE `development/testing/testing_overview.md`, "Split your tests by groups").
+
 ## Cubit Test Example
 
 ```dart
@@ -27,20 +30,22 @@ void main() {
       expect(CounterCubit().state, equals(0));
     });
 
-    blocTest<CounterCubit, int>(
-      'emits [1] when increment is called',
-      build: CounterCubit.new,
-      act: (cubit) => cubit.increment(),
-      expect: () => [1],
-    );
+    group('increment', () {
+      blocTest<CounterCubit, int>(
+        'emits [1] when called',
+        build: CounterCubit.new,
+        act: (cubit) => cubit.increment(),
+        expect: () => [1],
+      );
 
-    blocTest<CounterCubit, int>(
-      'emits [2] when increment is called from 1',
-      build: CounterCubit.new,
-      seed: () => 1,
-      act: (cubit) => cubit.increment(),
-      expect: () => [2],
-    );
+      blocTest<CounterCubit, int>(
+        'emits [2] when called from 1',
+        build: CounterCubit.new,
+        seed: () => 1,
+        act: (cubit) => cubit.increment(),
+        expect: () => [2],
+      );
+    });
   });
 }
 ```
@@ -64,38 +69,40 @@ void main() {
       todoRepository = _MockTodoRepository();
     });
 
-    blocTest<TodosBloc, TodosState>(
-      'emits [loading, success] when subscription is requested',
-      setUp: () {
-        when(() => todoRepository.getTodos())
-            .thenAnswer((_) async => [Todo(id: '1', title: 'Test')]);
-      },
-      build: () => TodosBloc(todoRepository: todoRepository),
-      act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
-      expect: () => [
-        const TodosState(status: TodosStatus.loading),
-        isA<TodosState>()
-            .having((s) => s.status, 'status', TodosStatus.success)
-            .having((s) => s.todos, 'todos', hasLength(1)),
-      ],
-      verify: (_) {
-        verify(() => todoRepository.getTodos()).called(1);
-      },
-    );
+    group(TodosSubscriptionRequested, () {
+      blocTest<TodosBloc, TodosState>(
+        'emits [loading, success] when repository returns todos',
+        setUp: () {
+          when(() => todoRepository.getTodos())
+              .thenAnswer((_) async => [Todo(id: '1', title: 'Test')]);
+        },
+        build: () => TodosBloc(todoRepository: todoRepository),
+        act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
+        expect: () => [
+          const TodosState(status: TodosStatus.loading),
+          isA<TodosState>()
+              .having((s) => s.status, 'status', TodosStatus.success)
+              .having((s) => s.todos, 'todos', hasLength(1)),
+        ],
+        verify: (_) {
+          verify(() => todoRepository.getTodos()).called(1);
+        },
+      );
 
-    blocTest<TodosBloc, TodosState>(
-      'emits [loading, failure] when repository throws',
-      setUp: () {
-        when(() => todoRepository.getTodos()).thenThrow(Exception('oops'));
-      },
-      build: () => TodosBloc(todoRepository: todoRepository),
-      act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
-      expect: () => [
-        const TodosState(status: TodosStatus.loading),
-        isA<TodosState>()
-            .having((s) => s.status, 'status', TodosStatus.failure),
-      ],
-    );
+      blocTest<TodosBloc, TodosState>(
+        'emits [loading, failure] when repository throws',
+        setUp: () {
+          when(() => todoRepository.getTodos()).thenThrow(Exception('oops'));
+        },
+        build: () => TodosBloc(todoRepository: todoRepository),
+        act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
+        expect: () => [
+          const TodosState(status: TodosStatus.loading),
+          isA<TodosState>()
+              .having((s) => s.status, 'status', TodosStatus.failure),
+        ],
+      );
+    });
   });
 }
 ```
@@ -129,73 +136,41 @@ void main() {
       when(() => repository.addTodo(any())).thenAnswer((_) async {});
     });
 
-    blocTest<TodosBloc, TodosState>(
-      'loads todos without deleting any',
-      build: () => TodosBloc(todoRepository: repository),
-      act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
-      verify: (_) {
-        // Verify calls
-        verify(() => repository.getTodos()).called(1);
-        verifyNever(() => repository.deleteTodo(any()));
-      },
-    );
+    group(TodosSubscriptionRequested, () {
+      blocTest<TodosBloc, TodosState>(
+        'loads todos without deleting any',
+        build: () => TodosBloc(todoRepository: repository),
+        act: (bloc) => bloc.add(const TodosSubscriptionRequested()),
+        verify: (_) {
+          // Verify calls
+          verify(() => repository.getTodos()).called(1);
+          verifyNever(() => repository.deleteTodo(any()));
+        },
+      );
+    });
   });
 }
 ```
 
 ## Testing Widget Integration
 
+A View test with a mocked bloc is the VGE standard `development/ui/widgets.md`. Read it before
+writing one. Bloc-specific parts:
+
+- Mock the bloc with `MockBloc<Event, State>` (or `MockCubit<State>`) from `package:bloc_test`,
+  as a private `_Mock` class
+- Stub `bloc.state` with `when(() => bloc.state).thenReturn(...)` before `pumpApp`
+- Provide the mock with `BlocProvider.value`
+
 ```dart
-import 'package:bloc_test/bloc_test.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
-import 'package:my_app/todos/todos.dart';
-
-import '../../helpers/helpers.dart';
-
 class _MockTodosBloc extends MockBloc<TodosEvent, TodosState>
     implements TodosBloc {}
 
-void main() {
-  group(TodosView, () {
-    late TodosBloc todosBloc;
-
-    setUp(() {
-      todosBloc = _MockTodosBloc();
-    });
-
-    Widget buildSubject() {
-      return BlocProvider.value(
-        value: todosBloc,
-        child: const TodosView(),
-      );
-    }
-
-    testWidgets('renders loading indicator when status is loading',
-        (tester) async {
-      when(() => todosBloc.state).thenReturn(
-        const TodosState(status: TodosStatus.loading),
-      );
-
-      await tester.pumpApp(buildSubject());
-
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    });
-
-    testWidgets('renders todos when status is success', (tester) async {
-      final todos = [Todo(id: '1', title: 'Test Todo')];
-      when(() => todosBloc.state).thenReturn(
-        TodosState(status: TodosStatus.success, todos: todos),
-      );
-
-      await tester.pumpApp(buildSubject());
-
-      // Todo titles are data, not UI copy, so they are found as literals.
-      expect(find.text('Test Todo'), findsOneWidget);
-    });
-  });
-}
+// in the test
+when(() => todosBloc.state).thenReturn(
+  const TodosState(status: TodosStatus.loading),
+);
+await tester.pumpApp(
+  BlocProvider.value(value: todosBloc, child: const TodosView()),
+);
 ```
