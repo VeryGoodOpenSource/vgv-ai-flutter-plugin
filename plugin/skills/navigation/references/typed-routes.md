@@ -1,7 +1,7 @@
 # Type-Safe Route Definitions
 
-`@TypedGoRoute` annotations on `GoRouteData` classes eliminate typos and manual parameter
-casting. `package:go_router_builder` generates the type-safe helpers at build time via
+Why and how to declare `@TypedGoRoute` routes: `development/ui/navigation.md`.
+`package:go_router_builder` generates the type-safe helpers at build time via
 `dart run build_runner build`. Each `GoRouteData` class mixes in its generated mixin:
 
 ```dart

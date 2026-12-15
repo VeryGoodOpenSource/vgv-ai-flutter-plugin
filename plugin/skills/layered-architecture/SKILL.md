@@ -32,7 +32,7 @@ Apply these standards to all layered architecture work:
 - **Business Logic and Presentation live in `lib/`** — organized by feature within the app
 - **Data layer packages contain zero domain/business logic** — they must be reusable in unrelated projects
 - **No inter-repository dependencies** — repositories never import other repositories; combine data from several repositories in the Bloc
-- **No Flutter SDK in data or repository packages** — scaffold with the `very_good_cli` MCP server `create dart_package` tool
+- **No Flutter SDK in repository packages** — scaffold them with the `very_good_cli` MCP server `create dart_package` tool; a data package is a `dart_package` too, unless its client wraps a Flutter plugin such as `shared_preferences`, then it is a `flutter_package`
 - **One repository per domain** — `user_repository`, `weather_repository`, `auth_repository`
 - **Path dependencies for local packages** — never `git:` or pub version references for packages in the same repo
 - **Barrel exports at every package boundary** — `src/` is never imported directly by consumers
@@ -52,6 +52,7 @@ reviewing code, and follow it. The Core Standards above summarize; they do not r
 
 - **Laying out packages, or tracing data from the API to the UI** → `architecture/architecture.md`: the four layers and their responsibilities, project organization, dependency graph, and bottom-up data flow, traced through a login example whose bloc reports a caught error with `addError` before emitting a failure state
 - **Exporting from a package or feature** → `architecture/barrel_files.md`: one barrel file per folder plus a top-level package barrel, and blocs exported through `part of`
+- **Splitting a feature's Page and View** → `development/ui/widgets.md`: the Page provides the bloc, the View builds the UI, and the View constructor is `@visibleForTesting`
 - **Writing tests in any layer** → `development/testing/testing_best_practices.md`: setup inside groups, private mocks, and no shared state between tests
 - **Throwing or documenting exceptions in a data or repository package** → `development/error_handling.md`: a `Throws:` doc comment listing what a call may throw, and descriptive `Exception` classes instead of a generic `Exception`
 
@@ -60,11 +61,9 @@ the synced copy, apply the Core Standards above.
 
 ## Data Layer
 
-The data layer handles all external communication. Each data package wraps a single external source (REST API, local database, platform plugin) and exposes typed methods and response models.
-
 **Rules:**
 - Models represent the external data shape — match the API/storage schema exactly
-- No Flutter imports — use the `very_good_cli` MCP server `create dart_package` tool
+- No Flutter imports unless the client wraps a Flutter plugin — use the `very_good_cli` MCP server `create dart_package` tool, or `create flutter_package` for a plugin wrapper
 - Constructor-inject HTTP clients for testability
 - Response models use `fromJson` / `toJson` factories
 
@@ -102,8 +101,6 @@ class UserApiClient {
 See [worked-example.md](references/worked-example.md) for the complete `user_api_client` package with pubspec, barrel files, response models, and exception class.
 
 ## Repository Layer
-
-The repository layer orchestrates data sources and exposes domain models. Each repository composes the data clients it needs, transforms response models into domain models, and provides a clean API for the business logic layer.
 
 **Rules:**
 - Domain models live in the repository package — not in data packages
@@ -226,7 +223,7 @@ the `App` widget with `MultiRepositoryProvider`.
 | Anti-Pattern                             | Problem                                                                              | Correct Approach                                                                       |
 | ---------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | Domain models in data layer              | Couples external API shape to internal domain — API changes break the entire app     | Data layer has response models; Repository layer has domain models with transformation |
-| Business logic in repository             | Repository becomes untestable monolith mixing orchestration with rules               | Repository transforms data; Bloc/Cubit contains all business rules                     |
+| Domain business rules in Bloc/Cubit      | Every feature re-implements the domain rules and they drift apart                    | Repository applies business rules to the data; Bloc/Cubit holds feature logic          |
 | `git:` or pub version for local packages | Breaks monorepo — changes require publish/push cycles instead of instant local edits | Use `path:` dependencies for all packages within the monorepo                          |
 
 ## Common Workflows

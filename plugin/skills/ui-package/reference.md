@@ -82,13 +82,17 @@ library;
 
 export 'package:material_ui/material_ui.dart';
 
-export 'src/extensions/build_context_extensions.dart';
-export 'src/theme/app_colors.dart';
-export 'src/theme/app_spacing.dart';
-export 'src/theme/app_theme.dart';
-export 'src/widgets/app_button.dart';
-export 'src/widgets/app_card.dart';
-export 'src/widgets/app_text_field.dart';
+export 'src/extensions/extensions.dart';
+export 'src/theme/theme.dart';
+export 'src/widgets/widgets.dart';
+```
+
+Each folder has its own barrel, for example `lib/src/widgets/widgets.dart`:
+
+```dart
+export 'app_button.dart';
+export 'app_card.dart';
+export 'app_text_field.dart';
 ```
 
 ## Migrating an Existing Package to `material_ui`
@@ -167,7 +171,7 @@ class WidgetbookApp extends StatelessWidget {
 
 1. Create `lib/src/widgets/app_<name>.dart` with a `const` constructor and documentation
 2. Compose Material widgets internally; read custom tokens via `context.appColors` / `context.appSpacing`
-3. Export the file from the barrel file (`lib/my_ui.dart`)
+3. Export the file from the folder barrel (`lib/src/widgets/widgets.dart`)
 4. Create `test/src/widgets/app_<name>_test.dart` with widget tests
 5. Add use cases in `widgetbook/lib/widgetbook/use_cases/app_<name>.dart` covering all variants
 6. Re-run `dart run build_runner build` in `widgetbook/`
