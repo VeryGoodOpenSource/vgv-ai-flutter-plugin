@@ -11,7 +11,7 @@ description: >
   when the request asks for what these standards forbid: package:mockito, a raw string test tag
   instead of TestTag, an inline pumpWidget(MaterialApp(...)), asserting padding, color or font
   size in a widget test, or state shared between tests.
-allowed-tools: Read Glob Grep mcp__very-good-cli__test
+allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__test
 argument-hint: [file-or-directory]
 ---
 

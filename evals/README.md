@@ -313,8 +313,9 @@ Four things that are not obvious:
   `allowed_tools` and you get `not granted (missing --allow-tools grant, or a malformed
   entry)`, which means the name is unknown, not that a grant is missing.
 - **Use the plugin-namespaced name** in a `tool_used` grader:
-  `mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__<tool>`. The bare
-  `mcp__very-good-cli__<tool>` form the skills use for a real session is not valid here.
+  `mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__<tool>`, the form the skills' `allowed-tools`
+  use too. The bare `mcp__very-good-cli__<tool>` form some skill bodies use in prose is not
+  valid here.
 - **`expect` treats a missing field as a violation**, and a violation aborts the run at
   score 0 with no failing grader to read. Guard only what the real schema requires: here
   that is `create`, so only `create.md` carries an `expect`. Grade argument *choices* with

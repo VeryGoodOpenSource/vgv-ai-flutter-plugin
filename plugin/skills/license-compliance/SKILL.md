@@ -12,7 +12,7 @@ description: >
   compliance from a dependency list is the call this skill governs. A pasted pubspec is a
   trigger, not a substitute for the audit.
 argument-hint: "[project-directory]"
-allowed-tools: Read Glob Grep mcp__very-good-cli__packages_check_licenses
+allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__packages_check_licenses
 effort: medium
 ---
 

@@ -11,7 +11,7 @@ description: >
   for the package, project, folder, or directory layout, or for where a file or feature should
   live and which package code belongs in. Applies even when the user never says monorepo, layer,
   or architecture.
-allowed-tools: Read Glob Grep mcp__very-good-cli__create mcp__very-good-cli__packages_get mcp__very-good-cli__test
+allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__create mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__packages_get mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__test
 effort: high
 ---
 

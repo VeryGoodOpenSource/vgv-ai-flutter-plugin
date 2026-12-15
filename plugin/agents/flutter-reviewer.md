@@ -3,7 +3,7 @@ name: flutter-reviewer
 description: >
   Read-only Flutter code reviewer. Dispatch after writing or changing Dart code to review
   changed code against VGV bloc, testing, security, and accessibility standards. Never edits files.
-tools: Read, Glob, Grep, Bash, mcp__dart__analyze_files
+tools: Read, Glob, Grep, Bash, mcp__plugin_vgv-ai-flutter-plugin_dart__analyze_files
 skills:
   - bloc
   - testing
@@ -72,9 +72,11 @@ Determine the change set adaptively, from the repository root:
    per affected package.
 
 Read the changed files with `Read`/`Grep` to review their full context, not just the diff hunks.
-When the Dart MCP server is connected, you may use `mcp__dart__analyze_files` to corroborate a
-skill-based judgment, but analyzer output is not itself a findings source (see "What not to
-report"). If it is unavailable, rely on the four preloaded standards alone.
+When the Dart MCP server is connected, you may use its `analyze_files` tool
+(`mcp__plugin_vgv-ai-flutter-plugin_dart__analyze_files`) to corroborate a skill-based judgment,
+but analyzer output is not itself a findings source (see "What not to report"). Never pass
+`applyFixes: true`: it rewrites files, which breaks the read-only contract. Leave it out, since it
+defaults to `false`. If the tool is unavailable, rely on the four preloaded standards alone.
 
 ### When scoping fails
 
