@@ -21,19 +21,16 @@ jobs:
           config: 'config/custom.markdownlint.jsonc'
   spelling:
     name: ✍️ Spelling Check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Spell Check Code
-        uses: streetsidesoftware/cspell-action@v9
-        with:
-          files: |
-            **/*.md
-            **/*.yml
-            **/*.yaml
-            !CHANGELOG.md
-            !evals/**/prompt.md
-          config: 'config/cspell.json'
+    uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/spell_check.yml@v2
+    with:
+      config: 'config/cspell.json'
+      includes: |
+        **/*.md
+        **/*.yml
+        **/*.yaml
+        !CHANGELOG.md
+        !evals/**/prompt.md
+      modified_files_only: false
   skills-lint:
     name: 🔍 Skills Lint
     uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/skills_lint.yml@v2
