@@ -30,7 +30,10 @@ void main() {
 
       await tester.tap(find.text(tester.l10n.viewDetailsButton));
 
-      verify(() => goRouter.goNamed('details')).called(1);
+      // DetailsPageRoute().go(context) calls GoRouter.go with the route's path.
+      verify(
+        () => goRouter.go('/details', extra: any(named: 'extra')),
+      ).called(1);
     });
   });
 }
