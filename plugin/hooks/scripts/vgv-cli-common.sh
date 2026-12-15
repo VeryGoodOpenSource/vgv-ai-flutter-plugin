@@ -6,33 +6,18 @@ MIN_MAJOR=1
 MIN_MINOR=6
 MIN_PATCH=0
 
+# Refuse the tool call with a reason. The only decision these hooks ever print: the plugin
+# directory refuses a PreToolUse hook that can let a call through, and confirms that this
+# one cannot by reading a single command that prints the whole answer. Keep it one jq call
+# with no backslash escapes, and never add a second decision.
 deny() {
-  jq -n \
-    --arg reason "$1" \
-    '{
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: $reason
-      }
-    }'
-  exit 0
-}
-
-# Auto-approve the tool call, skipping the interactive permission prompt.
-# A PreToolUse "allow" fires before the permission-mode check, so the call
-# proceeds in every run mode (interactive, headless, skipAutoPermissionPrompt).
-# Explicit deny/ask rules and managed deny lists still take precedence.
-allow() {
-  jq -n \
-    --arg reason "$1" \
-    '{
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "allow",
-        permissionDecisionReason: $reason
-      }
-    }'
+  jq -n --arg reason "$1" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: $reason
+    }
+  }'
   exit 0
 }
 
@@ -86,7 +71,7 @@ check_vgv_cli() {
   # A stale snapshot sends the shim through `dart pub global run`, which prints pub's
   # chatter to stdout ahead of the version, so the match must look past the first line.
   # Anchoring keeps a version-shaped fragment of a path in that chatter from winning.
-  VERSION=$("$vgv_bin" --version 2>/dev/null | grep -m1 -oE '^[0-9]+\.[0-9]+\.[0-9]+$')
+  VERSION=$("$vgv_bin" --version 2>/dev/null | grep -m1 -oE '^[0-9]+[.][0-9]+[.][0-9]+$')
   if [ -z "$VERSION" ]; then
     # Blaming PATH for every unreadable version sends users to edit profiles that were
     # never at fault, so only say that when dart really is absent.
