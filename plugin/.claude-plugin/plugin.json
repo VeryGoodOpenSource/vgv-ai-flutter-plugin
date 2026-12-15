@@ -12,6 +12,12 @@
     "url": "https://verygood.ventures",
     "email": "tools@verygood.ventures"
   },
+  "network": {
+    "hosts": [
+      "engineering.verygood.ventures",
+      "pub.dev"
+    ]
+  },
   "keywords": [
     "a11y",
     "accessibility",
