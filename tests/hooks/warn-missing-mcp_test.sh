@@ -138,8 +138,12 @@ echo ""
 echo "--- CLI missing or outdated ---"
 no_cli
 assert_warns "not installed" "CLI not installed"
+assert_warns "https://cli.vgv.dev/docs/overview#installing" "CLI not installed points to the install instructions"
+assert_omits "pub global activate" "CLI not installed shows no install command"
 stub_cli 1.5.0
 assert_warns "1.5.0 is too old" "version below minimum"
+assert_warns "https://cli.vgv.dev/docs/overview#installing" "version below minimum points to the install instructions"
+assert_omits "pub global activate" "version below minimum shows no install command"
 
 echo ""
 echo "--- Version unreadable (shim present, dart missing) ---"

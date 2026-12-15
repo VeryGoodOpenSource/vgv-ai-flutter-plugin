@@ -218,7 +218,7 @@ The Very Good CLI MCP server exposes Very Good CLI commands to Claude.
 
 **Prerequisites:**
 
-- Very Good CLI v1.6.0+ installed: `dart pub global activate very_good_cli`
+- Very Good CLI v1.6.0+ installed, following the [Very Good CLI install instructions][very_good_cli_install_link]
 - `very_good` must be on your PATH
 
 **How it works:**
@@ -230,3 +230,4 @@ The `.mcp.json` file at the plugin root registers the `dart` and `very-good-cli`
 [evals_readme_ci_link]: https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/blob/main/evals/README.md#running-in-ci
 [claude_code_link]: https://claude.ai/code
 [vgv_link]: https://verygood.ventures
+[very_good_cli_install_link]: https://cli.vgv.dev/docs/overview#installing
