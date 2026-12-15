@@ -30,7 +30,7 @@ class const AccessibleRatingBar({
           children: List.generate(maxRating, (index) {
             return Icon(
               index < rating ? Icons.star : Icons.star_border,
-              color: Colors.amber,
+              color: Theme.of(context).colorScheme.tertiary,
             );
           }),
         ),
@@ -158,6 +158,7 @@ class const UploadStatusIndicator({required final UploadStatus status, super.key
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final icon = switch (status) {
       UploadStatus.idle => const SizedBox.shrink(),
       UploadStatus.uploading => const SizedBox(
@@ -165,8 +166,8 @@ class const UploadStatusIndicator({required final UploadStatus status, super.key
           height: 16,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
-      UploadStatus.success => const Icon(Icons.check_circle, color: Colors.green),
-      UploadStatus.error => const Icon(Icons.error, color: Colors.red),
+      UploadStatus.success => Icon(Icons.check_circle, color: colorScheme.primary),
+      UploadStatus.error => Icon(Icons.error, color: colorScheme.error),
     };
 
     final label = switch (status) {
@@ -257,7 +258,7 @@ class const AccessibleDismissibleListItem({
     return Dismissible(
       key: ValueKey(item.id),
       direction: DismissDirection.endToStart,
-      background: Container(color: Colors.red.shade400),
+      background: Container(color: Theme.of(context).colorScheme.error),
       onDismissed: (_) => onDelete(item),
       child: ListTile(
         title: Text(item.name),
@@ -520,17 +521,25 @@ class _FocusAppearanceWrapState extends State<FocusAppearanceWrap> {
 ```dart
 import 'package:material_ui/material_ui.dart';
 
+abstract class AppColors {
+  static const blue800 = Color(0xFF1565C0);
+  static const teal800 = Color(0xFF00695C);
+  static const red900 = Color(0xFFB71C1C);
+  static const white = Color(0xFFFFFFFF);
+  static const grey900 = Color(0xFF212121);
+}
+
 ThemeData buildAccessibleTheme() {
   const colorScheme = ColorScheme(
     brightness: Brightness.light,
-    primary: Color(0xFF1565C0),       // Blue 800
-    onPrimary: Color(0xFFFFFFFF),     // White, 8.6:1 on primary
-    secondary: Color(0xFF00695C),     // Teal 800
-    onSecondary: Color(0xFFFFFFFF),   // White, 7.1:1 on secondary
-    error: Color(0xFFB71C1C),         // Red 900
-    onError: Color(0xFFFFFFFF),       // White, 7.8:1 on error
-    surface: Color(0xFFFFFFFF),       // White
-    onSurface: Color(0xFF212121),     // Grey 900, 16:1 on white
+    primary: AppColors.blue800,
+    onPrimary: AppColors.white,     // 8.6:1 on primary
+    secondary: AppColors.teal800,
+    onSecondary: AppColors.white,   // 7.1:1 on secondary
+    error: AppColors.red900,
+    onError: AppColors.white,       // 7.8:1 on error
+    surface: AppColors.white,
+    onSurface: AppColors.grey900,   // 16:1 on white
   );
 
   return ThemeData(
@@ -550,11 +559,12 @@ class const AccessibleStatusBadge({required final TaskStatus status, super.key})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final (icon, label, color) = switch (status) {
-      TaskStatus.pending => (Icons.hourglass_empty, 'Pending', Colors.orange),
-      TaskStatus.active => (Icons.play_circle, 'Active', Colors.blue),
-      TaskStatus.complete => (Icons.check_circle, 'Complete', Colors.green),
-      TaskStatus.error => (Icons.error, 'Error', Colors.red),
+      TaskStatus.pending => (Icons.hourglass_empty, 'Pending', colorScheme.tertiary),
+      TaskStatus.active => (Icons.play_circle, 'Active', colorScheme.primary),
+      TaskStatus.complete => (Icons.check_circle, 'Complete', colorScheme.secondary),
+      TaskStatus.error => (Icons.error, 'Error', colorScheme.error),
     };
 
     // Color is never the sole indicator. Icon + label always present.
@@ -618,26 +628,34 @@ class const AdaptiveInfoCard({
 ### Animated Page Transition Respecting Reduced Motion
 
 ```dart
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AccessiblePageRoute<T> extends MaterialPageRoute<T> {
-  AccessiblePageRoute({required super.builder, super.settings});
+@TypedGoRoute<DetailsPageRoute>(
+  name: 'details',
+  path: '/details',
+)
+@immutable
+class DetailsPageRoute extends GoRouteData with $DetailsPageRoute {
+  const DetailsPageRoute();
 
   @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
+  Page<void> buildPage(BuildContext context, GoRouterState state) {
     if (MediaQuery.disableAnimationsOf(context)) {
-      return child; // Instant page change
+      // Instant page change
+      return NoTransitionPage(key: state.pageKey, child: const DetailsPage());
     }
     // Flutter 3.50+: Reduce Motion swaps the platform slide for a short fade.
     if (MediaQuery.reduceMotionOf(context)) {
-      return FadeTransition(opacity: animation, child: child);
+      return CustomTransitionPage(
+        key: state.pageKey,
+        child: const DetailsPage(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      );
     }
-    return super.buildTransitions(context, animation, secondaryAnimation, child);
+    return MaterialPage(key: state.pageKey, child: const DetailsPage());
   }
 }
 ```
@@ -719,7 +737,7 @@ class ConsistentHelpAction extends StatelessWidget {
     return IconButton(
       icon: const Icon(Icons.help_outline),
       tooltip: 'Help',
-      onPressed: () => Navigator.of(context).pushNamed('/help'),
+      onPressed: () => const HelpPageRoute().go(context),
     );
   }
 }
@@ -729,12 +747,14 @@ class ConsistentHelpAction extends StatelessWidget {
 
 ## Test Helpers
 
+`pumpApp` and `tester.l10n` come from `test/helpers/helpers.dart` (see the testing skill).
+
 ### Asserting a Semantic Label Is Present
 
 ```dart
 testWidgets('Close button announces its purpose', (tester) async {
-  await tester.pumpWidget(const _Subject());
-  expect(find.bySemanticsLabel('Close dialog'), findsOneWidget);
+  await tester.pumpApp(const _Subject());
+  expect(find.bySemanticsLabel(tester.l10n.closeDialogLabel), findsOneWidget);
 });
 ```
 
@@ -742,7 +762,7 @@ testWidgets('Close button announces its purpose', (tester) async {
 
 ```dart
 testWidgets('Icon buttons are >= 24 dp on each axis', (tester) async {
-  await tester.pumpWidget(const _Subject());
+  await tester.pumpApp(const _Subject());
   final size = tester.getSize(find.byIcon(Icons.close).hitTestable());
   expect(size.width, greaterThanOrEqualTo(24));
   expect(size.height, greaterThanOrEqualTo(24));
@@ -753,8 +773,8 @@ testWidgets('Icon buttons are >= 24 dp on each axis', (tester) async {
 
 ```dart
 testWidgets('Dismissible exposes a delete button', (tester) async {
-  await tester.pumpWidget(const _Subject());
-  expect(find.byTooltip('Delete Item one'), findsOneWidget);
+  await tester.pumpApp(const _Subject());
+  expect(find.byTooltip(tester.l10n.deleteItemTooltip('Item one')), findsOneWidget);
 });
 ```
 
@@ -762,10 +782,10 @@ testWidgets('Dismissible exposes a delete button', (tester) async {
 
 ```dart
 testWidgets('Hero is skipped when disableAnimations is true', (tester) async {
-  await tester.pumpWidget(
-    MediaQuery(
-      data: const MediaQueryData(accessibleNavigation: true, disableAnimations: true),
-      child: const _Subject(),
+  await tester.pumpApp(
+    const MediaQuery(
+      data: MediaQueryData(accessibleNavigation: true, disableAnimations: true),
+      child: _Subject(),
     ),
   );
   expect(find.byType(Hero), findsNothing);

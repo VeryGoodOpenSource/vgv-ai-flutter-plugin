@@ -29,8 +29,8 @@ Apply these standards to all navigation work:
 - **Never use the `extra` parameter** — it breaks deep linking and does not work on the web
 - **Hierarchical sub-routes for proper back navigation** — structure routes as parent-child trees, not flat lists
 - **Hyphens for URL word separation** — never underscores or camelCase in URL paths
-- **Navigate by route name, not raw path strings** — use named route navigation to decouple from path changes
-- **Use `BuildContext` extensions for navigation** — prefer `context.goNamed()` over `GoRouter.of(context).goNamed()`
+- **Navigate with the generated route class, never raw path strings** — call `ProductDetailsPageRoute(id: id).go(context)` (or `.push(context)`); navigate by route name only when the route comes from an external source such as a push notification deep link
+- **Use `BuildContext` extensions for navigation** — prefer `context.goNamed()` over `GoRouter.of(context).goNamed()` when navigating by name
 
 ## VGE Standards
 
