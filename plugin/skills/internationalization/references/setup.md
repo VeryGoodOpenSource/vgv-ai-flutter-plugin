@@ -1,16 +1,5 @@
 # ARB File Format
 
-## Simple Strings
-
-```json
-{
-  "helloWorld": "Hello World!",
-  "@helloWorld": {
-    "description": "Greeting shown on the home page"
-  }
-}
-```
-
 ## Placeholders
 
 ```json

@@ -49,31 +49,13 @@ the synced copy, apply the Core Standards above.
 
 ### `ColorScheme` Configuration
 
-Define two schemes — one light,
-one dark — inside a single `AppTheme` class, and pass both to `MaterialApp` as `theme` and
-`darkTheme`. That pair is what makes brightness branching in widget code unnecessary:
+Build each `ColorScheme` from `AppColors` as VGE `development/ui/theming.md` shows. Define two
+schemes — one light, one dark — inside a single `AppTheme` class, and pass both to `MaterialApp`
+as `theme` and `darkTheme`. That pair is what makes brightness branching in widget code
+unnecessary.
 
-```dart
-class AppTheme {
-  static ThemeData get light => ThemeData(
-    colorScheme: const ColorScheme.light(
-      brightness: Brightness.light,
-      surface: AppColors.surfaceColor,
-      // ... remaining color roles
-    ),
-  );
-
-  static ThemeData get dark => ThemeData(
-    colorScheme: const ColorScheme.dark(
-      brightness: Brightness.dark,
-      surface: AppColors.surfaceColorDark,
-      // ... remaining color roles
-    ),
-  );
-}
-```
-
-See [references/color-scheme.md](references/color-scheme.md) for `ColorScheme.fromSeed`.
+See [references/color-scheme.md](references/color-scheme.md) for the light/dark `AppTheme` and
+`ColorScheme.fromSeed`.
 
 ## Typography
 
@@ -98,7 +80,7 @@ Swapping only the color and leaving `TextStyle(fontSize: 18, fontWeight: FontWei
 
 ### De-duplicating Repeated Widget Styling
 
-When the same decoration or style appears on many widget instances, move it into the matching component theme and delete it from every call site. Do not extract it into a wrapper widget, a shared `InputDecoration` constant, or a `buildDecoration()` helper: those still require each call site to opt in, still leave the values outside `ThemeData`, and are bypassed the moment someone writes a plain `TextFormField`.
+VGE `development/ui/theming.md` moves repeated styling into the matching component theme; delete it from every call site. Do not extract it into a wrapper widget, a shared `InputDecoration` constant, or a `buildDecoration()` helper: those still require each call site to opt in, still leave the values outside `ThemeData`, and are bypassed the moment someone writes a plain `TextFormField`.
 
 ```dart
 // Right — the defaults live in the theme.
@@ -131,26 +113,13 @@ The convention is the `AppSpacing` class in VGE `development/ui/theming.md`: one
 
 ### Creating a Theme
 
-1. Define `AppColors` with all color constants
-2. Define `AppTextStyle` with all text style constants
-3. Define `AppSpacing` with spacing scale based on a base unit
-4. Create `AppTheme` class with `light` and `dark` getters
-5. Configure `ColorScheme`, `TextTheme`, and component themes in each `ThemeData`
-6. Pass `AppTheme.light` and `AppTheme.dark` to `MaterialApp`
+1. Define `AppColors`, `AppTextStyle`, and `AppSpacing`, and configure each `ThemeData`, as VGE `development/ui/theming.md` shows
+2. Create `AppTheme` class with `light` and `dark` getters
+3. Pass `AppTheme.light` and `AppTheme.dark` to `MaterialApp`
 
 ### Removing a Brightness Check From a Widget
 
-A widget that branches on brightness has taken over a decision that belongs to `ThemeData`: every new dark-aware widget repeats the branch, and neither color is reachable from the theme. Delete the branch instead of tidying it. The light value and the dark value become the same `ColorScheme` role in two themes — declare both in `AppColors`, assign each to that role as [references/color-scheme.md](references/color-scheme.md) shows, and pass `AppTheme.light` and `AppTheme.dark` to `MaterialApp` as `theme` and `darkTheme`. The widget then drops to a single unconditional read:
-
-```dart
-@override
-Widget build(BuildContext context) {
-  return ColoredBox(
-    color: Theme.of(context).colorScheme.surface,
-    child: child,
-  );
-}
-```
+Delete the branch instead of tidying it; VGE `development/ui/theming.md` shows why and the unconditional widget read that replaces it. The light value and the dark value become the same `ColorScheme` role in two themes — declare both in `AppColors`, assign each to that role as [references/color-scheme.md](references/color-scheme.md) shows, and pass `AppTheme.light` and `AppTheme.dark` to `MaterialApp` as `theme` and `darkTheme`.
 
 ## Additional Resources
 

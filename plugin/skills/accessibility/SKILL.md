@@ -160,7 +160,7 @@ SizedBox(
 // After
 IconButton(
   onPressed: onClose,
-  tooltip: 'Close order summary',
+  tooltip: context.l10n.closeOrderSummaryTooltip,
   iconSize: 24,
   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
   icon: const Icon(Icons.close),
@@ -273,7 +273,7 @@ SizedBox(height: 48, child: Text('Status: Ready'))
 AnimatedContainer(duration: const Duration(milliseconds: 500), color: ..., child: child)
 ```
 
-For corrected snippets, full classes (`AccessibleTapTarget`, `AccessibleSlider`, `AccessibleReorderableList`, `AccessiblePageRoute`, `AccessibleHero`), and the Cupertino semantic wrappers, see [`references/examples.md`](references/examples.md).
+For corrected snippets, full classes (`AccessibleTapTarget`, `AccessibleSlider`, `AccessibleReorderableList`, `DetailsPageRoute`, `AccessibleHero`), and the Cupertino semantic wrappers, see [`references/examples.md`](references/examples.md).
 
 ---
 
