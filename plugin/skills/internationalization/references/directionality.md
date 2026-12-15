@@ -2,7 +2,8 @@
 
 ## Icon and Image Mirroring
 
-- **Icons** mirror automatically in RTL contexts by default. Directional Material icons (`Icons.arrow_forward`, `Icons.chevron_left`, and so on) carry `matchTextDirection: true` inside their `IconData`, so leave the `Icon` widget alone. To prevent mirroring, set the `Icon`'s `textDirection` property explicitly.
+For which icons and images mirror in RTL and how to stop an icon mirroring, see
+`development/internationalization/text_directionality.md`.
 
 `matchTextDirection` is a field of `IconData` and a parameter of `Image`. The `Icon` widget does not take it — `Icon(Icons.arrow_forward, matchTextDirection: true)` does not compile.
 
