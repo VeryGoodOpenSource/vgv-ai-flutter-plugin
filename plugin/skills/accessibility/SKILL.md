@@ -273,7 +273,7 @@ SizedBox(height: 48, child: Text('Status: Ready'))
 AnimatedContainer(duration: const Duration(milliseconds: 500), color: ..., child: child)
 ```
 
-For corrected snippets, full classes (`AccessibleTapTarget`, `AccessibleSlider`, `AccessibleReorderableList`, `AccessiblePageRoute`, `AccessibleHero`), and the Cupertino semantic wrappers, see [`references/examples.md`](references/examples.md).
+For corrected snippets, full classes (`AccessibleTapTarget`, `AccessibleSlider`, `AccessibleReorderableList`, `DetailsPageRoute`, `AccessibleHero`), and the Cupertino semantic wrappers, see [`references/examples.md`](references/examples.md).
 
 ---
 

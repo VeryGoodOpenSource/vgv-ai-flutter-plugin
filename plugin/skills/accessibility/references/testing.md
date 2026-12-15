@@ -9,9 +9,8 @@ Every test pumps the widget under test through the shared `pumpApp` helper and r
 ## Full Accessibility Test Suite Example
 
 ```dart
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_app/accessibility/accessibility.dart';
 
@@ -145,38 +144,43 @@ void main() {
       expect(find.byType(Hero), findsNothing);
     });
 
-    testWidgets('AccessiblePageRoute fades instead of sliding when reduceMotion is true',
+    testWidgets('DetailsPageRoute fades instead of sliding when reduceMotion is true',
         (tester) async {
       // MediaQueryData.reduceMotion requires Flutter 3.50+.
-      final navigatorKey = GlobalKey<NavigatorState>();
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('Home')),
+          GoRoute(
+            path: '/details',
+            // Invoke the typed route's buildPage directly so the test exercises
+            // the same method go_router_builder wires into the generated route.
+            pageBuilder: const DetailsPageRoute().buildPage,
+          ),
+        ],
+      );
+
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(reduceMotion: true),
-          child: MaterialApp(
-            navigatorKey: navigatorKey,
-            home: const Text('Home'),
-          ),
+          child: MaterialApp.router(routerConfig: router),
         ),
       );
 
-      unawaited(
-        navigatorKey.currentState!.push(
-          AccessiblePageRoute<void>(builder: (_) => const Text('Details')),
-        ),
-      );
+      router.go('/details');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(
         find.ancestor(
-          of: find.text('Details'),
+          of: find.byType(DetailsPage),
           matching: find.byType(FadeTransition),
         ),
         findsWidgets,
       );
       expect(
         find.ancestor(
-          of: find.text('Details'),
+          of: find.byType(DetailsPage),
           matching: find.byType(SlideTransition),
         ),
         findsNothing,
@@ -185,23 +189,29 @@ void main() {
   });
 }
 
-class AccessiblePageRoute<T> extends MaterialPageRoute<T> {
-  AccessiblePageRoute({required super.builder, super.settings});
+@TypedGoRoute<DetailsPageRoute>(
+  name: 'details',
+  path: '/details',
+)
+@immutable
+class DetailsPageRoute extends GoRouteData with $DetailsPageRoute {
+  const DetailsPageRoute();
 
   @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
+  Page<void> buildPage(BuildContext context, GoRouterState state) {
     if (MediaQuery.disableAnimationsOf(context)) {
-      return child;
+      return NoTransitionPage(key: state.pageKey, child: const DetailsPage());
     }
     if (MediaQuery.reduceMotionOf(context)) {
-      return FadeTransition(opacity: animation, child: child);
+      return CustomTransitionPage(
+        key: state.pageKey,
+        child: const DetailsPage(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      );
     }
-    return super.buildTransitions(context, animation, secondaryAnimation, child);
+    return MaterialPage(key: state.pageKey, child: const DetailsPage());
   }
 }
 ```
