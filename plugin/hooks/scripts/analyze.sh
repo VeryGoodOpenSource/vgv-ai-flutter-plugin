@@ -1,4 +1,13 @@
 #!/bin/bash
+# Analyze the Dart files changed in a turn, once, when the turn ends.
+#
+# PostToolUse (Edit/Write): records the edited .dart file in a per-session list and exits 0.
+#   No Dart VM starts, so an edit costs only this script.
+# Stop: runs one `dart analyze` over every recorded file that still exists. Clean output
+#   clears the list and lets Claude stop. Issues exit 2, so Claude keeps working on them.
+#
+# A turn with ten edits pays for one analyzer start instead of ten, and a project whose
+# analysis takes longer than a per-edit timeout still gets a result.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,21 +22,19 @@ if ! command -v jq &>/dev/null; then
   exit 0
 fi
 
-# Extract file path from the tool input
-file_path=$(jq -r '.tool_input.file_path // empty' <<< "$input")
+event=$(jq -r '.hook_event_name // empty' <<< "$input")
+session=$(jq -r '.session_id // empty' <<< "$input")
+session=${session//[^A-Za-z0-9_-]/_}
+session=${session:-default}
 
-# Skip if no file path or not a Dart file
-if [[ -z "$file_path" || "$file_path" != *.dart ]]; then
-  exit 0
-fi
-
-# Skip, rather than block, when dart cannot be found: the file is already written, so a
-# blocking error here would only mislead the agent on every save in an environment where
-# the SDK is not yet on the hook's PATH.
-if ! dart_bin=$(resolve_dart); then
-  echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
-  exit 0
-fi
+# Keep the session list in a per-user cache, not a world-writable /tmp subtree: on Linux
+# TMPDIR is usually unset, so a shared /tmp/vgv-ai-flutter-plugin would let another user
+# pre-create it and plant a <session>.last symlink the printf below would follow.
+state_dir="${XDG_CACHE_HOME:-$HOME/.cache}"
+state_dir="${state_dir%/}/vgv-ai-flutter-plugin/analyze"
+list_file="$state_dir/$session.files"
+# The output of the last blocking run, so a stop that already sent it can end the turn.
+last_file="$state_dir/$session.last"
 
 # Prints the directory of the package that holds $1 when its dependencies are not
 # resolved, and fails otherwise. The package is the nearest directory with a
@@ -53,19 +60,110 @@ unresolved_package_dir() {
   echo "$package_dir"
 }
 
-# Run dart analyze on the single file
-output=$("$dart_bin" analyze "$file_path" 2>&1) || {
+record_edit() {
+  local file_path dir
+  file_path=$(jq -r '.tool_input.file_path // empty' <<< "$input")
+  # Skip if no file path or not a Dart file
+  if [[ -z "$file_path" || "$file_path" != *.dart ]]; then
+    return
+  fi
+  # Store an absolute path, since Stop may run from another directory.
+  if dir=$(CDPATH='' cd -- "$(dirname -- "$file_path")" 2>/dev/null && pwd); then
+    file_path="$dir/${file_path##*/}"
+  fi
+  (umask 077 && mkdir -p "$state_dir")
+  grep -qxF -- "$file_path" "$list_file" 2>/dev/null || printf '%s\n' "$file_path" >> "$list_file"
+}
+
+clear_state() { rm -f "$list_file" "$last_file"; }
+
+analyze_turn() {
+  [[ -f "$list_file" ]] || exit 0
+
+  local files=() file
+  while IFS= read -r file; do
+    # A file deleted after its edit has nothing left to analyze.
+    [[ -f "$file" ]] && files+=("$file")
+  done < "$list_file"
+  if [[ ${#files[@]} -eq 0 ]]; then
+    clear_state
+    exit 0
+  fi
+
+  # Resolving dart belongs here, not on the PostToolUse path: recording an edit needs no
+  # SDK, so an edit made before the SDK is on PATH (e.g. a cloud session before
+  # /opt/flutter is installed) must still be recorded. Skip, rather than block, when dart
+  # cannot be found: the files are already recorded, and the list is left in place so a
+  # later turn can analyze them once the SDK is available.
+  local dart_bin
+  if ! dart_bin=$(resolve_dart); then
+    echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
+    exit 0
+  fi
+
+  local output status=0
+  output=$("$dart_bin" analyze "${files[@]}" 2>&1) || status=$?
+  if [[ "$status" == 0 ]]; then
+    clear_state
+    exit 0
+  fi
+
+  # Claude already saw this exact output and stopped again without changing it, so
+  # blocking once more would loop. End the turn and start the next one clean.
+  if [[ "$(jq -r '.stop_hook_active // false' <<< "$input")" == "true" && -f "$last_file" &&
+        "$(cat "$last_file")" == "$output" ]]; then
+    clear_state
+    exit 0
+  fi
+  printf '%s' "$output" > "$last_file"
+
   # Without resolved dependencies every package: import fails with
   # uri_does_not_exist, and the errors that follow from those imports are just as
-  # misleading, so the whole output is replaced. Failures with no such error pass
-  # through, since pub get would not fix them.
-  if [[ "$output" == *uri_does_not_exist* ]] && package_dir=$(unresolved_package_dir "$file_path"); then
-    pub="dart"
-    grep -Eq '^[^#]*sdk:[[:space:]]*["'\'']?flutter' "$package_dir/pubspec.yaml" && pub="flutter"
-    echo "analyze hook: dependencies are not resolved for the package at $package_dir (no .dart_tool/package_config.json)." >&2
-    echo "Run \`$pub pub get\` in that directory, then run \`dart analyze\` on $file_path to check it." >&2
-    exit 2
+  # misleading, so those packages' output is replaced with pub get guidance.
+  # Failures with no such error pass through, since pub get would not fix them.
+  if [[ "$output" == *uri_does_not_exist* ]]; then
+    local package_dir packages=() resolved_files=() pub reported=""
+    for file in "${files[@]}"; do
+      if package_dir=$(unresolved_package_dir "$file"); then
+        [[ "$reported" == *"|$package_dir|"* ]] && continue
+        reported+="|$package_dir|"
+        packages+=("$package_dir")
+      else
+        # The file's package is resolved, so its own analyzer output is real and
+        # pub get would not change it.
+        resolved_files+=("$file")
+      fi
+    done
+    if [[ ${#packages[@]} -gt 0 ]]; then
+      # The combined run mixed the unresolved packages' noise with real errors in
+      # the resolved files. Re-analyze the resolved files alone so those errors are
+      # not hidden behind an unrelated package's missing dependencies, then point at
+      # the packages pub get would fix.
+      if [[ ${#resolved_files[@]} -gt 0 ]]; then
+        local resolved_output resolved_status=0
+        resolved_output=$("$dart_bin" analyze "${resolved_files[@]}" 2>&1) || resolved_status=$?
+        if [[ "$resolved_status" != 0 ]]; then
+          echo "analyze hook: \`dart analyze\` found issues in the Dart files changed this turn:" >&2
+          echo "$resolved_output" >&2
+        fi
+      fi
+      for package_dir in "${packages[@]}"; do
+        pub="dart"
+        grep -Eq '^[^#]*sdk:[[:space:]]*["'\'']?flutter' "$package_dir/pubspec.yaml" && pub="flutter"
+        echo "analyze hook: dependencies are not resolved for the package at $package_dir (no .dart_tool/package_config.json)." >&2
+        echo "Run \`$pub pub get\` in that directory, then run \`dart analyze $package_dir\` to check it." >&2
+      done
+      exit 2
+    fi
   fi
+
+  echo "analyze hook: \`dart analyze\` found issues in the Dart files changed this turn:" >&2
   echo "$output" >&2
   exit 2
 }
+
+case "$event" in
+  PostToolUse) record_edit ;;
+  Stop) analyze_turn ;;
+esac
+exit 0

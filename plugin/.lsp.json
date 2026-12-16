@@ -1,0 +1,9 @@
+{
+  "dart": {
+    "command": "dart",
+    "args": ["language-server", "--protocol=lsp", "--client-id=vgv-ai-flutter-plugin"],
+    "extensionToLanguage": {
+      ".dart": "dart"
+    }
+  }
+}

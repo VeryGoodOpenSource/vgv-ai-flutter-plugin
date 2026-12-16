@@ -3,8 +3,8 @@
 #
 # Usage: bash tests/hooks/analyze_test.sh
 #
-# The hook reads a JSON payload from stdin, runs `dart analyze` on the edited file, and
-# exits 2 with feedback on stderr when analysis fails. Every case runs against a stubbed
+# On PostToolUse the hook records the edited file; on Stop it runs one `dart analyze` over
+# the files recorded in the session and exits 2 with feedback on stderr when analysis fails. Every case runs against a stubbed
 # dart on a PATH holding only that stub, jq and a few core tools, so results do not
 # depend on the Dart SDK or on whether it is installed. Each case builds its own
 # packages in a temporary directory, so it controls whether pubspec.yaml and
@@ -46,7 +46,7 @@ done
 # machine's own dart (or anything beside it) can never stand in for the stub, and
 # leaving jq or dart out of that PATH really does make it missing.
 mkdir -p "$WORK_DIR/sys-bin" "$WORK_DIR/jq-bin" "$WORK_DIR/dart-bin"
-for tool in bash sh cat dirname grep; do
+for tool in bash sh cat dirname grep mkdir rm; do
   ln -s "$(command -v "$tool")" "$WORK_DIR/sys-bin/$tool"
 done
 ln -s "$(command -v jq)" "$WORK_DIR/jq-bin/jq"
@@ -107,19 +107,38 @@ make_package() {
 
 resolve() { mkdir -p "$1/.dart_tool" && echo '{"configVersion":2,"packages":[]}' > "$1/.dart_tool/package_config.json"; }
 
-payload_for() { jq -cn --arg p "$1" '{tool_name:"Edit",tool_input:{file_path:$p}}'; }
+payload_for() { jq -cn --arg p "$1" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}'; }
 
-# Runs the hook and stores its exit status and stderr in STATUS and STDERR.
-# Usage: run_hook <payload> [PATH] [working directory]
+# Each run_hook gets its own session, so files recorded by one case never reach another.
+SESSION=0
+stop_payload() {
+  jq -cn --arg s "s$SESSION" --argjson active "${1:-false}" \
+    '{hook_event_name:"Stop",session_id:$s,stop_hook_active:$active}'
+}
+
+# Runs the hook once with a payload in the current session and stores its exit status and
+# stderr in STATUS and STDERR. Usage: send <payload> [PATH] [working directory]
 # Set HOOK_CDPATH to run the hook with CDPATH exported, and HOOK_FLUTTER_ROOT to run it
 # with FLUTTER_ROOT exported (where the hook looks for dart when PATH has none).
-run_hook() {
-  local payload="$1" path="${2:-$FULL_PATH}" cwd="${3:-$WORK_DIR}"
-  rm -f "$WORK_DIR/dart-calls"
+send() {
+  local payload path="${2:-$FULL_PATH}" cwd="${3:-$WORK_DIR}"
+  payload=$(jq -c --arg s "s$SESSION" '. + {session_id: $s}' <<< "$1")
   STATUS=0
   (cd "$cwd" && printf '%s' "$payload" \
-    | env -i PATH="$path" HOME="$WORK_DIR" CDPATH="${HOOK_CDPATH:-}" FLUTTER_ROOT="${HOOK_FLUTTER_ROOT:-}" bash "$HOOK" 2>"$WORK_DIR/stderr" >/dev/null) || STATUS=$?
+    | env -i PATH="$path" HOME="$WORK_DIR" TMPDIR="$WORK_DIR/tmp" CDPATH="${HOOK_CDPATH:-}" FLUTTER_ROOT="${HOOK_FLUTTER_ROOT:-}" \
+      bash "$HOOK" 2>"$WORK_DIR/stderr" >/dev/null) || STATUS=$?
   STDERR=$(cat "$WORK_DIR/stderr")
+}
+
+# Records an edit in a new session, then ends the turn, and keeps the Stop run's STATUS and
+# STDERR. A record that runs dart, prints, or fails is kept instead, so the case fails.
+# Usage: run_hook <payload> [PATH] [working directory]
+run_hook() {
+  SESSION=$((SESSION + 1))
+  rm -f "$WORK_DIR/dart-calls"
+  send "$@"
+  if [ "$STATUS" != 0 ] || [ -n "$STDERR" ] || dart_ran; then return; fi
+  send "$(stop_payload)" "${@:2}"
 }
 
 dart_ran() { [ -e "$WORK_DIR/dart-calls" ]; }
@@ -189,7 +208,7 @@ make_package "$WORK_DIR/dart_pkg" dart
 run_hook "$(payload_for "$WORK_DIR/dart_pkg/lib/a.dart")"
 expect "Dart package without pub get" 2 \
   "has:not resolved" "$(names_package "$WORK_DIR/dart_pkg")" "has:\`dart pub get\`" \
-  "has:\`dart analyze\` on $WORK_DIR/dart_pkg/lib/a.dart" "lacks:$URI_ERROR" "lacks:$FOLLOW_ON_ERROR"
+  "has:\`dart analyze $WORK_DIR/dart_pkg\`" "lacks:$URI_ERROR" "lacks:$FOLLOW_ON_ERROR"
 
 make_package "$WORK_DIR/lookalike" dart-lookalike
 run_hook "$(payload_for "$WORK_DIR/lookalike/lib/a.dart")"
@@ -260,6 +279,46 @@ expect "package nested in a resolved package that is not its workspace" 2 \
   "$(names_package "$WORK_DIR/parent/example")" "lacks:$URI_ERROR"
 
 echo ""
+echo "--- Resolved and unresolved packages in one turn (exit 2, real error kept) ---"
+# A turn edits a file in a resolved package with a real type error and a file in an
+# unresolved package. The combined run mixes the type error with the unresolved
+# package's uri_does_not_exist noise; the hook must re-analyze the resolved file so
+# its real error survives, while still pointing pub get at the unresolved package.
+make_package "$WORK_DIR/mixed_resolved" dart
+resolve "$WORK_DIR/mixed_resolved"
+make_package "$WORK_DIR/mixed_unresolved" dart
+# A stub that answers the combined run with the unresolved package's error and the
+# resolved-file re-run with a plain type error, keyed on whether the unresolved file
+# is among its arguments.
+cat > "$WORK_DIR/dart-bin/dart" <<EOF
+#!/bin/sh
+echo "\$@" >> "$WORK_DIR/dart-calls"
+case " \$* " in
+  *" $WORK_DIR/mixed_unresolved/lib/a.dart "*)
+    printf 'error - a.dart:1:8 - Target of URI does not exist. - %s\n' "$URI_ERROR"
+    printf 'error - a.dart:2:13 - The function join is not defined. - %s\n' "$FOLLOW_ON_ERROR" ;;
+  *)
+    printf 'error - a.dart:1:12 - A value of type String cannot be returned. - %s\n' "$TYPE_ERROR" ;;
+esac
+exit 3
+EOF
+chmod +x "$WORK_DIR/dart-bin/dart"
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+send "$(payload_for "$WORK_DIR/mixed_resolved/lib/a.dart")"
+send "$(payload_for "$WORK_DIR/mixed_unresolved/lib/a.dart")"
+send "$(stop_payload)"
+expect "resolved package's real error survives the unresolved package" 2 \
+  "has:$TYPE_ERROR" "$(names_package "$WORK_DIR/mixed_unresolved")" "has:\`dart pub get\`" \
+  "lacks:$URI_ERROR" "lacks:$FOLLOW_ON_ERROR"
+if dart_ran_on "$WORK_DIR/mixed_resolved/lib/a.dart"; then
+  pass "resolved file is re-analyzed on its own"
+else
+  fail "resolved file is re-analyzed on its own" "calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+stub_dart uri-error
+
+echo ""
 echo "--- Dependencies resolved (exit 2, analyzer output passed through) ---"
 make_package "$WORK_DIR/resolved" dart
 resolve "$WORK_DIR/resolved"
@@ -294,10 +353,6 @@ printf "import 'package:path/path.dart';\n" > "$WORK_DIR/loose/a.dart"
 run_hook "$(payload_for "$WORK_DIR/loose/a.dart")"
 expect "file with no pubspec.yaml above it" 2 "has:$URI_ERROR" "lacks:not resolved"
 
-make_package "$WORK_DIR/gone" dart
-# Run from inside the package, so a hook that ignored the failed cd would find its pubspec.
-run_hook "$(payload_for "$WORK_DIR/gone/missing_dir/a.dart")" "$FULL_PATH" "$WORK_DIR/gone"
-expect "file in a directory that does not exist" 2 "has:$URI_ERROR" "lacks:not resolved"
 
 echo ""
 echo "--- dart cannot be found (exit 0, skipped, dart not run) ---"
@@ -326,6 +381,87 @@ else
   fail "dart found through FLUTTER_ROOT" "status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null); stderr: $STDERR"
 fi
 
+# Recording needs no SDK: an edit made while dart is off PATH is still recorded, so once a
+# later turn runs Stop with dart available the file is analyzed. Record with no dart on
+# PATH (PostToolUse only), then Stop with dart present.
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+stub_dart type-error
+make_package "$WORK_DIR/record_no_dart" dart
+send "$(payload_for "$WORK_DIR/record_no_dart/lib/a.dart")" "$WORK_DIR/jq-bin:$BASE_PATH"
+if [ "$STATUS" = 0 ] && [ -z "$STDERR" ] && ! dart_ran; then
+  send "$(stop_payload)"
+  if [ "$STATUS" = 2 ] && dart_ran_on "$WORK_DIR/record_no_dart/lib/a.dart"; then
+    pass "edit recorded without dart is analyzed once dart is available"
+  else
+    fail "edit recorded without dart is analyzed once dart is available" "stop status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null); stderr: $STDERR"
+  fi
+else
+  fail "edit recorded without dart is analyzed once dart is available" "record status $STATUS; dart_ran=$(dart_ran && echo yes || echo no); stderr: $STDERR"
+fi
+
+echo ""
+echo "--- One analyze per turn ---"
+stub_dart type-error
+make_package "$WORK_DIR/turn_a" dart
+make_package "$WORK_DIR/turn_b" dart
+cp "$WORK_DIR/turn_a/lib/a.dart" "$WORK_DIR/turn_a/lib/b.dart"
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+for f in turn_a/lib/a.dart turn_a/lib/b.dart turn_a/lib/a.dart turn_b/lib/a.dart; do
+  send "$(payload_for "$WORK_DIR/$f")"
+done
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "edits only record, dart not run"; else fail "edits only record, dart not run" "status $STATUS"; fi
+send "$(stop_payload)"
+expect "stop blocks on issues in the turn's files" 2 "has:found issues in the Dart files changed this turn" "has:$TYPE_ERROR"
+expected_call="analyze $WORK_DIR/turn_a/lib/a.dart $WORK_DIR/turn_a/lib/b.dart $WORK_DIR/turn_b/lib/a.dart"
+if [ "$(cat "$WORK_DIR/dart-calls")" = "$expected_call" ]; then
+  pass "one dart run over every file, each once, across packages"
+else
+  fail "one dart run over every file, each once, across packages" "calls: $(cat "$WORK_DIR/dart-calls")"
+fi
+
+rm -f "$WORK_DIR/dart-calls"
+send "$(stop_payload true)"
+if [ "$STATUS" = 0 ] && dart_ran; then
+  pass "same issues on a continued stop end the turn"
+else
+  fail "same issues on a continued stop end the turn" "status $STATUS; stderr: $STDERR"
+fi
+rm -f "$WORK_DIR/dart-calls"
+send "$(stop_payload)"
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "the next turn starts clean"; else fail "the next turn starts clean" "status $STATUS"; fi
+
+SESSION=$((SESSION + 1))
+send "$(payload_for "$WORK_DIR/turn_a/lib/a.dart")"
+send "$(stop_payload)"
+stub_dart uri-error
+send "$(stop_payload true)"
+expect "changed issues on a continued stop still block" 2 "has:not resolved"
+
+stub_dart pass
+send "$(stop_payload true)"
+expect "clean files let Claude stop" 0
+rm -f "$WORK_DIR/dart-calls"
+send "$(stop_payload)"
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "a clean stop clears the list"; else fail "a clean stop clears the list" "status $STATUS"; fi
+
+SESSION=$((SESSION + 1))
+make_package "$WORK_DIR/deleted" dart
+send "$(payload_for "$WORK_DIR/deleted/lib/a.dart")"
+rm "$WORK_DIR/deleted/lib/a.dart"
+rm -f "$WORK_DIR/dart-calls"
+send "$(stop_payload)"
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "a file deleted after its edit is skipped"; else fail "a file deleted after its edit is skipped" "status $STATUS"; fi
+
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+send "$(stop_payload)"
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "a turn without Dart edits does not run dart"; else fail "a turn without Dart edits does not run dart" "status $STATUS"; fi
+
+send "$(jq -cn --arg p "$WORK_DIR/turn_a/lib/a.dart" '{hook_event_name:"PreToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')"
+send "$(stop_payload)"
+if [ "$STATUS" = 0 ] && ! dart_ran; then pass "other events are ignored"; else fail "other events are ignored" "status $STATUS"; fi
 
 echo ""
 echo "=== Results: $PASSED passed, $FAILED failed ==="

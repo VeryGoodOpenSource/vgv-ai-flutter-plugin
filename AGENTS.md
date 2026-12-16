@@ -28,6 +28,7 @@ evals/                 # `claude plugin eval` suite — all 15 skills, 110 cases
   results/             # Written by each run — gitignored
 plugin/                # The plugin folder: everything the plugin loads, and all a user installs
   .mcp.json            # MCP server configuration (Dart and Very Good CLI)
+  .lsp.json            # Dart language server for diagnostics after edits and the LSP tool
   LICENSE              # Copy of the root LICENSE, shipped with the plugin
   README.md            # Plugin README: installation, skills, hooks, MCP tools
   .claude-plugin/
@@ -38,10 +39,10 @@ plugin/                # The plugin folder: everything the plugin loads, and all
     icon.png             # Plugin directory listing icon, set as `icon` in plugin.json
     readme-header.png    # README banner
   hooks/
-    hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse)
+    hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse, Stop)
     scripts/
       allow-readonly-git.sh  # Restricts flutter-reviewer Bash to git diff/status
-      analyze.sh         # Runs dart analyze on modified .dart files
+      analyze.sh         # Records edited .dart files, analyzes them once per turn
       block-cli-workarounds.sh  # Prevents direct CLI bypass via Bash
       check-vgv-cli.sh   # Validates VGV CLI installed and >= 1.6.0
       format.sh          # Runs dart format on modified .dart files
@@ -195,7 +196,7 @@ They live in `plugin/agents/<name>.md` at the plugin root and are **auto-discove
 
 ## Hooks
 
-The `plugin/hooks/` directory contains SessionStart, SubagentStart, PreToolUse, and PostToolUse hooks defined in `hooks.json`.
+The `plugin/hooks/` directory contains SessionStart, SubagentStart, PreToolUse, PostToolUse, and Stop hooks defined in `hooks.json`.
 
 ### SessionStart Hooks
 
@@ -230,8 +231,14 @@ from `vgv-cli-common.sh`. The following hook is **agent-scoped** — it is decla
 
 These run **after** a tool call completes:
 
-- `Edit|Write` matcher → `analyze.sh` — runs `dart analyze` on the modified `.dart` file; exits 2 on failure (blocking — Claude must fix the issue). When the output has `uri_does_not_exist` errors and the package's dependencies are not resolved (no `.dart_tool/package_config.json` in the package or, for a pub workspace member, in any directory above it), it reports that `pub get` needs to run instead of passing on the analyzer output, and still exits 2. It resolves `dart` on `PATH`, then `$FLUTTER_ROOT/bin`, then `/opt/flutter/bin` (hooks do not inherit a login shell's `PATH`, and cloud sessions install Flutter to `/opt/flutter` after the session starts); when none has `dart` it exits 0 with a one-line skip notice rather than blocking every save on a spurious error
-- `Edit|Write` matcher → `format.sh` — runs `dart format` on the modified `.dart` file; always exits 0 (non-blocking). It resolves `dart` the same way `analyze.sh` does (`PATH`, then `$FLUTTER_ROOT/bin`, then `/opt/flutter/bin`) and exits 0 with a one-line skip notice when none has it, so a missing SDK is reported instead of silently swallowed
+- `Edit|Write` matcher → `analyze.sh` — records the modified `.dart` file's absolute path in `${XDG_CACHE_HOME:-~/.cache}/vgv-ai-flutter-plugin/analyze/<session_id>.files` (a per-user cache, not a world-writable `/tmp` subtree) and exits 0. Recording needs no Dart SDK, so an edit made before `dart` is on the hook's `PATH` is still recorded; the Stop hook resolves `dart` and analyzes the file
+- `Edit|Write` matcher → `format.sh` — runs `dart format` on the modified `.dart` file; always exits 0 (non-blocking). It resolves `dart` on `PATH`, then `$FLUTTER_ROOT/bin`, then `/opt/flutter/bin` (hooks do not inherit a login shell's `PATH`, and cloud sessions install Flutter to `/opt/flutter` after the session starts); when none has `dart` it exits 0 with a one-line skip notice, so a missing SDK is reported instead of silently swallowed
+
+### Stop Hooks
+
+These run **when Claude finishes responding**:
+
+- `analyze.sh` — runs one `dart analyze` over every file the session recorded that still exists, across packages, so a turn with ten edits pays for one analyzer start instead of ten. Clean output clears the list and exits 0. Issues exit 2 (blocking — Claude keeps working and must fix them), and the list stays so the files are checked again. When the output has `uri_does_not_exist` errors and a file's package has unresolved dependencies (no `.dart_tool/package_config.json` in the package or, for a pub workspace member, in any directory above it), it reports that `pub get` needs to run in each such package instead of passing on that package's misleading output; when the same turn also edited files in resolved packages, it re-analyzes just those files so their real errors still surface rather than being hidden behind the unresolved package's noise. When `stop_hook_active` is true and the output matches the last block exactly, it clears the list and exits 0, since blocking again would loop. Branches on `hook_event_name` and ignores any other event
 
 All hook scripts require **jq** to parse the hook payload (they skip gracefully if `jq` is not installed). `block-cli-workarounds.sh` also requires **tr**, and exits 1 without either, since standing aside would drop enforcement silently.
 
@@ -246,6 +253,10 @@ payload that the call is its business before deciding, and exits 0 when it is no
 `tests/hooks/*_test.sh` covers the hook scripts in `plugin/hooks/scripts/` and runs in CI under the
 **Script Tests** job. The tests live outside `plugin/` so they never ship to users or reach the
 plugin directory's validator. Add cases there when changing hook behavior.
+
+## Language Server
+
+`plugin/.lsp.json` declares `dart language-server --protocol=lsp` for `.dart` files. Claude Code owns its lifecycle: it starts the server on the first `.dart` edit, restarts it after a crash, and stops it at session end. Diagnostics reach Claude with the next tool result and never block, so the `analyze.sh` Stop hook stays the blocking check. A server entry is a strict object, so an unknown key stops the plugin from loading, and `claude plugin validate` does not catch an invalid `.lsp.json`; load the plugin and check the `/plugin` **Errors** tab after editing it.
 
 ## Maintaining Existing Skills, Hooks, and MCP Tools
 
