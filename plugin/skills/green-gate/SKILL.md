@@ -229,6 +229,13 @@ Fixed order: **analyze → format → test → coverage**. Two rules govern it:
 - The gate is green when every test passes. A failing test is fixed
   autonomously unless it encodes a genuine product decision (escalate per the
   matrix).
+- **On a small machine, lower `concurrency` and serialize runs** — a
+  constrained host (a two-core container, a low-core CI runner) overloads its
+  cores and memory when the default 4 concurrent suites run alongside parallel
+  agents, and large runs stall. Pass a lower `concurrency` and keep one `test` run in
+  flight per tree, per the `testing` skill's small-machine guidance. With
+  `recursive: true` the loop already walks the monorepo in one call — do not fan
+  the gate out into concurrent per-package runs.
 
 **Runner-specific arguments** — a mismatch fails the whole call: `check_ignore`
 without `dart: true` returns a `validation` error from the MCP server;
