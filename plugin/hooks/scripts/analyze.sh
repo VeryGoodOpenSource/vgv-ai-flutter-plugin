@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/vgv-cli-common.sh"
+
 # Read the hook payload from stdin
 input=$(cat)
 
@@ -15,6 +18,14 @@ file_path=$(jq -r '.tool_input.file_path // empty' <<< "$input")
 
 # Skip if no file path or not a Dart file
 if [[ -z "$file_path" || "$file_path" != *.dart ]]; then
+  exit 0
+fi
+
+# Skip, rather than block, when dart cannot be found: the file is already written, so a
+# blocking error here would only mislead the agent on every save in an environment where
+# the SDK is not yet on the hook's PATH.
+if ! dart_bin=$(resolve_dart); then
+  echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
   exit 0
 fi
 
@@ -43,7 +54,7 @@ unresolved_package_dir() {
 }
 
 # Run dart analyze on the single file
-output=$(dart analyze "$file_path" 2>&1) || {
+output=$("$dart_bin" analyze "$file_path" 2>&1) || {
   # Without resolved dependencies every package: import fails with
   # uri_does_not_exist, and the errors that follow from those imports are just as
   # misleading, so the whole output is replaced. Failures with no such error pass
