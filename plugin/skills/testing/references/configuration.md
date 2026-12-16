@@ -57,6 +57,8 @@ Run tests through the `very_good_cli` MCP `test` tool — never `dart test` or `
 
 Set `timeout_seconds` on every run, Dart or Flutter, below the client's MCP tool timeout when it has one. A `timeout` failure, or a call the client cuts off first, is a hang to find (an unbounded `pumpAndSettle()`, an un-awaited stream), not a run to retry.
 
+The `test` tool, `very_good test`, and the `concurrency` key in `dart_test.yaml` above all default to 4 concurrent test suites. On a small machine — a two-core cloud container, a low-core CI runner — that default plus any parallel agents competes for the cores and memory, so lower it with `concurrency` (the MCP value is a string): `concurrency: '1'` on a two-core box, roughly one suite per two cores otherwise. Run one `test` command at a time per package tree; use `recursive: true` to walk a monorepo in a single call rather than firing concurrent per-package runs.
+
 | Goal                                     | MCP `test` tool parameters               |
 | ---------------------------------------- | ---------------------------------------- |
 | Run all tests (Flutter auto-detected)    | _(no parameters)_                        |
@@ -71,3 +73,4 @@ Set `timeout_seconds` on every run, Dart or Flutter, below the client's MCP tool
 | Run recursively across nested packages   | `recursive: true`                        |
 | Honor `// coverage:ignore` (Dart only)   | `dart: true, check_ignore: true`         |
 | Kill a run that hangs past 120 s         | `timeout_seconds: 120`                   |
+| Limit concurrent suites on a small box   | `concurrency: '1'`                       |
