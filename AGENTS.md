@@ -121,6 +121,7 @@ tests/                 # Test-only code, kept out of the plugin folder so it nev
   hooks/               # Shell tests for plugin/hooks/scripts/, run by the CI Script Tests job
     allow-readonly-git_test.sh  # Tests for allow-readonly-git.sh
     analyze_test.sh    # Tests for analyze.sh
+    format_test.sh     # Tests for format.sh
     block-cli-workarounds_test.sh  # Tests for block-cli-workarounds.sh
     check-vgv-cli_test.sh  # Tests for check-vgv-cli.sh
     sync-vge-standards_test.sh  # Tests for sync-vge-standards.sh
