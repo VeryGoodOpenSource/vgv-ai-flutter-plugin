@@ -46,9 +46,17 @@ Apply these to all green-gate work:
   **The only Bash the loop runs is the fallback `coverage/lcov.info` parse**, and
   only when the test result carries no `Lines not covered:` block. This MCP-only
   rule is a Claude Code constraint enforced by that hook; the hook does not run on
-  other hosts. **Cross-harness fallback:** on a host without the hook and without the
-  MCP servers connected, run the equivalent `dart analyze`, `dart format`, and
-  `very_good test` CLI commands instead — never block on a missing MCP server.
+  other hosts. **Cross-harness fallback — run the CLI when the MCP server isn't
+  there:** the MCP tools exist only while their servers are connected. On a host
+  without this plugin's hooks and without the MCP servers, **and equally when the
+  plugin's hooks are installed but the MCP servers are not running** (a Claude cloud
+  session where the SDK arrived after the session started), run the equivalent
+  `dart analyze`, `dart format`, and `very_good test` CLI commands instead, with the
+  same coverage options and runner rules. When the hooks are present,
+  `block-cli-workarounds.sh` lets these CLI commands through once the matching MCP
+  server isn't running and notes that the server is down, so the loop is never sent to
+  a tool that does not exist — never block on a missing MCP server, and never hide the
+  command in a wrapper script.
 - **A plan-only request is still this skill's job** — when the user asks which
   tools, which arguments, or what order the gates run in and does not want a run
   yet, answer from this skill: the same tool calls (`mcp__dart__analyze_files`
@@ -185,7 +193,9 @@ Fixed order: **analyze → format → test → coverage**. Two rules govern it:
 - **Hook interplay** — the PostToolUse `analyze.sh` hook fires on every
   Edit/Write and exits 2 (blocking) when a fix introduces a new analyze error.
   Treat that rejection as analyze-gate feedback in the same round, not a separate
-  failure mode: the edit did not land, so revise it.
+  failure mode: the hook runs _after_ the write, so the edit already landed on disk
+  and exit 2 cannot revert it — fix the new error with a follow-up edit, do not
+  re-apply the original.
 
 ---
 
