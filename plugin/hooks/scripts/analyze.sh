@@ -1,4 +1,13 @@
 #!/bin/bash
+# Analyze the Dart files changed in a turn, once, when the turn ends.
+#
+# PostToolUse (Edit/Write): records the edited .dart file in a per-session list and exits 0.
+#   No Dart VM starts, so an edit costs only this script.
+# Stop: runs one `dart analyze` over every recorded file that still exists. Clean output
+#   clears the list and lets Claude stop. Issues exit 2, so Claude keeps working on them.
+#
+# A turn with ten edits pays for one analyzer start instead of ten, and a project whose
+# analysis takes longer than a per-edit timeout still gets a result.
 set -euo pipefail
 
 # Read the hook payload from stdin
@@ -10,17 +19,16 @@ if ! command -v jq &>/dev/null; then
   exit 0
 fi
 
-# Extract file path from the tool input
-file_path=$(jq -r '.tool_input.file_path // empty' <<< "$input")
+event=$(jq -r '.hook_event_name // empty' <<< "$input")
+session=$(jq -r '.session_id // empty' <<< "$input")
+session=${session//[^A-Za-z0-9_-]/_}
+session=${session:-default}
 
-# Skip if no file path or not a Dart file
-if [[ -z "$file_path" || "$file_path" != *.dart ]]; then
-  exit 0
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=analysis-daemon-common.sh
-source "$SCRIPT_DIR/analysis-daemon-common.sh"
+state_dir="${TMPDIR:-/tmp}"
+state_dir="${state_dir%/}/vgv-ai-flutter-plugin/analyze"
+list_file="$state_dir/$session.files"
+# The output of the last blocking run, so a stop that already sent it can end the turn.
+last_file="$state_dir/$session.last"
 
 # Prints the directory of the package that holds $1 when its dependencies are not
 # resolved, and fails otherwise. The package is the nearest directory with a
@@ -46,66 +54,82 @@ unresolved_package_dir() {
   echo "$package_dir"
 }
 
-# Apply the hook's contract to an analyzer result: exit 0 when the status is 0 (clean),
-# otherwise print the output and exit 2, replacing it with a pub get instruction when the
-# failure is only unresolved dependencies. The warm daemon and the cold `dart analyze`
-# both funnel through here, so their exit codes and messages are identical.
-report_and_exit() {
-  local status="$1" output="$2" package_dir pub
-  if [[ "$status" == 0 ]]; then
+record_edit() {
+  local file_path dir
+  file_path=$(jq -r '.tool_input.file_path // empty' <<< "$input")
+  # Skip if no file path or not a Dart file
+  if [[ -z "$file_path" || "$file_path" != *.dart ]]; then
+    return
+  fi
+  # Store an absolute path, since Stop may run from another directory.
+  if dir=$(CDPATH='' cd -- "$(dirname -- "$file_path")" 2>/dev/null && pwd); then
+    file_path="$dir/${file_path##*/}"
+  fi
+  (umask 077 && mkdir -p "$state_dir")
+  grep -qxF -- "$file_path" "$list_file" 2>/dev/null || printf '%s\n' "$file_path" >> "$list_file"
+}
+
+clear_state() { rm -f "$list_file" "$last_file"; }
+
+analyze_turn() {
+  [[ -f "$list_file" ]] || exit 0
+
+  local files=() file
+  while IFS= read -r file; do
+    # A file deleted after its edit has nothing left to analyze.
+    [[ -f "$file" ]] && files+=("$file")
+  done < "$list_file"
+  if [[ ${#files[@]} -eq 0 ]]; then
+    clear_state
     exit 0
   fi
-  # Without resolved dependencies every package: import fails with uri_does_not_exist, and
-  # the errors that follow from those imports are just as misleading, so the whole output
-  # is replaced. Failures with no such error pass through, since pub get would not fix them.
-  if [[ "$output" == *uri_does_not_exist* ]] && package_dir=$(unresolved_package_dir "$file_path"); then
-    pub="dart"
-    grep -Eq '^[^#]*sdk:[[:space:]]*["'\'']?flutter' "$package_dir/pubspec.yaml" && pub="flutter"
-    echo "analyze hook: dependencies are not resolved for the package at $package_dir (no .dart_tool/package_config.json)." >&2
-    echo "Run \`$pub pub get\` in that directory, then run \`dart analyze\` on $file_path to check it." >&2
-    exit 2
+
+  local output status=0
+  output=$(dart analyze "${files[@]}" 2>&1) || status=$?
+  if [[ "$status" == 0 ]]; then
+    clear_state
+    exit 0
   fi
+
+  # Claude already saw this exact output and stopped again without changing it, so
+  # blocking once more would loop. End the turn and start the next one clean.
+  if [[ "$(jq -r '.stop_hook_active // false' <<< "$input")" == "true" && -f "$last_file" &&
+        "$(cat "$last_file")" == "$output" ]]; then
+    clear_state
+    exit 0
+  fi
+  printf '%s' "$output" > "$last_file"
+
+  # Without resolved dependencies every package: import fails with
+  # uri_does_not_exist, and the errors that follow from those imports are just as
+  # misleading, so the whole output is replaced. Failures with no such error pass
+  # through, since pub get would not fix them.
+  if [[ "$output" == *uri_does_not_exist* ]]; then
+    local package_dir packages=() pub reported=""
+    for file in "${files[@]}"; do
+      package_dir=$(unresolved_package_dir "$file") || continue
+      [[ "$reported" == *"|$package_dir|"* ]] && continue
+      reported+="|$package_dir|"
+      packages+=("$package_dir")
+    done
+    if [[ ${#packages[@]} -gt 0 ]]; then
+      for package_dir in "${packages[@]}"; do
+        pub="dart"
+        grep -Eq '^[^#]*sdk:[[:space:]]*["'\'']?flutter' "$package_dir/pubspec.yaml" && pub="flutter"
+        echo "analyze hook: dependencies are not resolved for the package at $package_dir (no .dart_tool/package_config.json)." >&2
+        echo "Run \`$pub pub get\` in that directory, then run \`dart analyze $package_dir\` to check it." >&2
+      done
+      exit 2
+    fi
+  fi
+
+  echo "analyze hook: \`dart analyze\` found issues in the Dart files changed this turn:" >&2
   echo "$output" >&2
   exit 2
 }
 
-# Try the warm analysis daemon. On success this exits via report_and_exit; on any problem
-# it returns so the cold `dart analyze` fallback below runs. The fallback keeps the hook no
-# slower or stricter than before whenever the daemon is unavailable, so a broken daemon can
-# never make the hook worse than the status quo. VGV_ANALYZE_DAEMON=0 skips it entirely.
-try_daemon() {
-  [[ "${VGV_ANALYZE_DAEMON:-1}" == "0" ]] && return 1
-  command -v curl &>/dev/null || return 1
-
-  local root reg
-  root=$(resolve_project_root "$file_path") || return 1
-  reg=$(daemon_registry_file "$root")
-
-  if [[ -f "$reg" ]] && daemon_healthy "$reg"; then
-    local out status
-    if out=$(daemon_analyze "$reg" "$file_path"); then
-      status=0
-    else
-      status=$?
-    fi
-    case "$status" in
-      0) report_and_exit 0 "" ;;
-      2) report_and_exit 2 "$out" ;;
-      *) return 1 ;; # could not use the daemon this time
-    esac
-  fi
-
-  # No healthy daemon: start one in the background for later edits of this root, then fall
-  # back to a cold analyze for this call so the session still gets a signal now.
-  daemon_spawn "$root"
-  return 1
-}
-
-try_daemon || true
-
-# Fallback: cold `dart analyze` on the single file.
-if output=$(dart analyze "$file_path" 2>&1); then
-  report_and_exit 0 ""
-else
-  report_and_exit "$?" "$output"
-fi
+case "$event" in
+  PostToolUse) record_edit ;;
+  Stop) analyze_turn ;;
+esac
+exit 0

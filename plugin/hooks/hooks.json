@@ -13,11 +13,6 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/sync-vge-standards.sh\"",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/warm-analysis-daemon.sh\"",
-            "timeout": 10
           }
         ]
       }
@@ -63,7 +58,7 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/analyze.sh\"",
-            "timeout": 30
+            "timeout": 10
           },
           {
             "type": "command",
@@ -72,7 +67,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/analyze.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
     ]
   }
 }
-

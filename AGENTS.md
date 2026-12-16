@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-VGV AI Flutter Plugin provides best-practices skills for Flutter and Dart development. There is no application Dart/Flutter source code and no `pubspec.yaml`; the one Dart program is `plugin/hooks/daemon/analysis_daemon.dart`, a standalone sidecar the analyze hook compiles with `dart compile exe` and runs. The skills, the `flutter-reviewer` agent and the hook scripts carry the value; the only tests are the hook scripts' shell tests and the evals.
+VGV AI Flutter Plugin provides best-practices skills for Flutter and Dart development. There is no Dart/Flutter source code and no `pubspec.yaml`. The skills, the `flutter-reviewer` agent and the hook scripts carry the value; the only tests are the hook scripts' shell tests and the evals.
 
 ## Repository Structure
 
@@ -28,6 +28,7 @@ evals/                 # `claude plugin eval` suite — all 15 skills, 110 cases
   results/             # Written by each run — gitignored
 plugin/                # The plugin folder: everything the plugin loads, and all a user installs
   .mcp.json            # MCP server configuration (Dart and Very Good CLI)
+  .lsp.json            # Dart language server for diagnostics after edits and the LSP tool
   LICENSE              # Copy of the root LICENSE, shipped with the plugin
   README.md            # Plugin README: installation, skills, hooks, MCP tools
   .claude-plugin/
@@ -38,20 +39,15 @@ plugin/                # The plugin folder: everything the plugin loads, and all
     icon.png             # Plugin directory listing icon, set as `icon` in plugin.json
     readme-header.png    # README banner
   hooks/
-    hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse)
-    daemon/
-      analysis_daemon.dart  # Persistent Dart analysis-server sidecar the analyze hook queries
+    hooks.json           # Hook definitions (SessionStart, SubagentStart, PreToolUse, PostToolUse, Stop)
     scripts/
       allow-readonly-git.sh  # Restricts flutter-reviewer Bash to git diff/status
-      analysis-daemon-common.sh  # Shared helpers to reach/spawn the analysis daemon
-      analysis-daemon.sh  # Compiles the daemon on first use and runs it for a project root
-      analyze.sh         # Queries the warm analysis daemon, falling back to dart analyze
+      analyze.sh         # Records edited .dart files, analyzes them once per turn
       block-cli-workarounds.sh  # Prevents direct CLI bypass via Bash
       check-vgv-cli.sh   # Validates VGV CLI installed and >= 1.6.0
       format.sh          # Runs dart format on modified .dart files
       sync-vge-standards.sh  # Syncs Very Good Engineering standards into a shared cache
       vgv-cli-common.sh  # Shared utilities for VGV CLI hook scripts
-      warm-analysis-daemon.sh  # Warms the analysis daemon at session start
       warn-missing-mcp.sh  # Warns at session start if VGV CLI is missing/outdated
   skills/
     accessibility/SKILL.md
@@ -125,7 +121,6 @@ plugin/                # The plugin folder: everything the plugin loads, and all
 tests/                 # Test-only code, kept out of the plugin folder so it never ships
   hooks/               # Shell tests for plugin/hooks/scripts/, run by the CI Script Tests job
     allow-readonly-git_test.sh  # Tests for allow-readonly-git.sh
-    analysis-daemon_integration_test.sh  # End-to-end daemon test (skips without a Dart SDK)
     analyze_test.sh    # Tests for analyze.sh
     block-cli-workarounds_test.sh  # Tests for block-cli-workarounds.sh
     check-vgv-cli_test.sh  # Tests for check-vgv-cli.sh
@@ -200,14 +195,13 @@ They live in `plugin/agents/<name>.md` at the plugin root and are **auto-discove
 
 ## Hooks
 
-The `plugin/hooks/` directory contains SessionStart, SubagentStart, PreToolUse, and PostToolUse hooks defined in `hooks.json`.
+The `plugin/hooks/` directory contains SessionStart, SubagentStart, PreToolUse, PostToolUse, and Stop hooks defined in `hooks.json`.
 
 ### SessionStart Hooks
 
 These run **when a session begins**:
 
 - `warn-missing-mcp.sh` — checks if Very Good CLI is installed and >= 1.6.0; outputs a warning to Claude's context if missing, outdated, or silent about its version (non-blocking). It names which of the two causes it is: `dart` is not on the `PATH` hooks inherit, or a Dart SDK upgrade left a stale snapshot that `very_good --version` rebuilds
-- `warm-analysis-daemon.sh` — starts the persistent Dart analysis daemon for `$CLAUDE_PROJECT_DIR` in the background so the first edit of the session is already fast; the one-time warm-up cost (about one cold `dart analyze`) moves here, off the first edit's critical path. Best-effort and non-blocking: it only acts when the project directory holds a `pubspec.yaml`, prints nothing, exits 0 on every path, and does nothing when `VGV_ANALYZE_DAEMON=0` or `dart` is absent. A daemon already warm for the root (another session) is reused
 - `sync-vge-standards.sh` — syncs Very Good Engineering's published standards into the shared cache `${XDG_CACHE_HOME:-~/.cache}/very_good_engineering/bundles/` (local paths mirror `/bundles/` on the host, ETags sit next to the content, a `mkdir` lock serializes concurrent runs). Conditional GET on the manifest, then on the index, then a parallel download of only the documents whose sha256 differs; each is verified against its `sha256` and `bytes` before it is moved into place. The index ETag is saved only after every document landed, so an interrupted run resumes. `VGE_TARGET_MAJOR` at the top of the script is the major the skills are written against: a newer published major, or the target missing from `majors`, pauses the sync and prints one notice. Whenever a local copy exists it prints one line with that copy's absolute path and tells the session to open listed files with the Read tool, since skills cannot resolve `$XDG_CACHE_HOME` or the eval sandbox's `$HOME` themselves; it never prints document content. Otherwise silent, and exit 0 on every failure. Needs `curl` and `sha256sum` or `shasum`
 
 ### SubagentStart Hooks
@@ -236,10 +230,16 @@ from `vgv-cli-common.sh`. The following hook is **agent-scoped** — it is decla
 
 These run **after** a tool call completes:
 
-- `Edit|Write` matcher → `analyze.sh` — asks a warm per-project Dart analysis daemon for the modified `.dart` file's diagnostics, and falls back to a cold `dart analyze <file>` on any problem, so a broken or missing daemon never makes the hook worse than before. It tries the daemon only when `VGV_ANALYZE_DAEMON` is not `0` and `curl` is present; it resolves the project root (nearest `pubspec.yaml`, promoted to the pub workspace root), reads the daemon's registry JSON under `${XDG_CACHE_HOME:-$HOME/.cache}/vgv-ai-flutter-plugin/daemons/`, and uses the daemon only when `/health` reports `ready` and the SDK version stamp matches; otherwise it spawns one detached for later edits and falls back for this call. Both paths exit 2 on failure (blocking — Claude must fix the issue) with identical output and exit codes. When the output has `uri_does_not_exist` errors and the package's dependencies are not resolved (no `.dart_tool/package_config.json` in the package or, for a pub workspace member, in any directory above it), it reports that `pub get` needs to run instead of passing on the analyzer output, and still exits 2. Helpers live in `analysis-daemon-common.sh`; the daemon itself (`daemon/analysis_daemon.dart`) owns one `dart language-server --protocol=lsp` per root, serves a token-guarded loopback HTTP endpoint, shuts down after 30 min idle, and exits on a Dart SDK change — `analysis-daemon.sh` compiles it on first use with `dart compile exe`
+- `Edit|Write` matcher → `analyze.sh` — records the modified `.dart` file's absolute path in `${TMPDIR:-/tmp}/vgv-ai-flutter-plugin/analyze/<session_id>.files` and exits 0. It starts no Dart VM; the Stop hook analyzes the file
 - `Edit|Write` matcher → `format.sh` — runs `dart format` on the modified `.dart` file; always exits 0 (non-blocking)
 
-All hook scripts require **jq** to parse the hook payload (they skip gracefully if `jq` is not installed). `block-cli-workarounds.sh` also requires **tr**, and exits 1 without either, since standing aside would drop enforcement silently. `analyze.sh` and `warm-analysis-daemon.sh` use **curl** and **sha1sum** (or **shasum**) to reach the analysis daemon; both are optional, since the analyze hook falls back to a cold `dart analyze` without them.
+### Stop Hooks
+
+These run **when Claude finishes responding**:
+
+- `analyze.sh` — runs one `dart analyze` over every file the session recorded that still exists, across packages, so a turn with ten edits pays for one analyzer start instead of ten. Clean output clears the list and exits 0. Issues exit 2 (blocking — Claude keeps working and must fix them), and the list stays so the files are checked again. When the output has `uri_does_not_exist` errors and a file's package has unresolved dependencies (no `.dart_tool/package_config.json` in the package or, for a pub workspace member, in any directory above it), it reports that `pub get` needs to run in each such package instead of passing on the analyzer output. When `stop_hook_active` is true and the output matches the last block exactly, it clears the list and exits 0, since blocking again would loop. Branches on `hook_event_name` and ignores any other event
+
+All hook scripts require **jq** to parse the hook payload (they skip gracefully if `jq` is not installed). `block-cli-workarounds.sh` also requires **tr**, and exits 1 without either, since standing aside would drop enforcement silently.
 
 ### Hook scoping
 
@@ -252,6 +252,10 @@ payload that the call is its business before deciding, and exits 0 when it is no
 `tests/hooks/*_test.sh` covers the hook scripts in `plugin/hooks/scripts/` and runs in CI under the
 **Script Tests** job. The tests live outside `plugin/` so they never ship to users or reach the
 plugin directory's validator. Add cases there when changing hook behavior.
+
+## Language Server
+
+`plugin/.lsp.json` declares `dart language-server --protocol=lsp` for `.dart` files. Claude Code owns its lifecycle: it starts the server on the first `.dart` edit, restarts it after a crash, and stops it at session end. Diagnostics reach Claude with the next tool result and never block, so the `analyze.sh` Stop hook stays the blocking check. A server entry is a strict object, so an unknown key stops the plugin from loading, and `claude plugin validate` does not catch an invalid `.lsp.json`; load the plugin and check the `/plugin` **Errors** tab after editing it.
 
 ## Maintaining Existing Skills, Hooks, and MCP Tools
 
