@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.1](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.2.0...v0.2.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* align skills with the synced VGE standards ([#230](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/230)) ([0f2985e](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/0f2985e0a156fcb288d1d88ff29be507e53a4083))
+* drop the auto-approve from check-vgv-cli and only deny ([#226](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/226)) ([7e26632](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/7e26632bcc255f60ce8979cfec8bd84dacae7257))
+* pass document downloads to curl as arguments instead of a -K config file ([#221](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/221)) ([bebd978](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/bebd978cd70c4385ccaeed0ceb852fca846aaf74))
+* point to the Very Good CLI install instructions instead of a download-and-run command ([#225](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/225)) ([efe5706](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/efe57064c985857ace6f70d52aa3c8409d5ac975))
+* scope allowed-tools and use plugin-scoped MCP tool names ([#224](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/224)) ([9d04a7a](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/9d04a7a8678e60a315e5989cdcf2a6f4e436457b))
+
+
+### Miscellaneous Chores
+
+* declare network hosts in plugin.json ([#229](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/229)) ([0bb636b](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/0bb636bee8c034db83be611df2c1aa194ff56760))
+* keep hook script tests out of the plugin folder ([#220](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/220)) ([4f2083f](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/4f2083fb1df5cf07177b04093fd48d162727a868))
+
 ## [0.2.0](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.1.1...v0.2.0) (2026-11-25)
 
 
