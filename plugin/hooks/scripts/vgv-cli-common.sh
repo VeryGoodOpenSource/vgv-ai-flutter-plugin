@@ -21,6 +21,21 @@ deny() {
   exit 0
 }
 
+# Add a one-line note to Claude's context without deciding the call. This carries no
+# permissionDecision, so it never approves anything — the plugin directory refuses a
+# PreToolUse hook that can let a call through, and standing aside here leaves the host's
+# normal permission handling to decide. Use it to explain a call the hook chose not to
+# deny, never as a second decision.
+inform() {
+  jq -n --arg ctx "$1" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      additionalContext: $ctx
+    }
+  }'
+  exit 0
+}
+
 # True when the tool name identifies a Very Good CLI MCP tool. Claude Code names MCP
 # tools mcp__<server>__<tool>, and mcp__plugin_<plugin>_<server>__<tool> when the plugin
 # is installed from a marketplace; both carry the server segment this matches on.
@@ -38,6 +53,40 @@ is_shell_tool() {
     Bash | Shell) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# --- MCP server running markers ----------------------------------------------
+#
+# Each MCP server's launcher (plugin/mcp/<server>.sh, see #214) records that its
+# server started by writing a marker file whose first line is the server process
+# PID. A hook can then tell whether the MCP tool it would redirect to actually
+# exists: in a session where the SDK was installed after startup (for example a
+# Claude cloud session), the server never launched, so no marker is written and the
+# hook must let the equivalent CLI command through rather than point at a tool that
+# is not there. The launcher and the hooks compute the same path from this file so
+# the contract lives in one place; VGV_MCP_MARKER_DIR overrides the directory (the
+# hook tests set it).
+mcp_marker_dir() {
+  printf '%s' "${VGV_MCP_MARKER_DIR:-${TMPDIR:-/tmp}/vgv-ai-flutter-plugin/mcp}"
+}
+
+mcp_marker_file() {
+  printf '%s/%s.running' "$(mcp_marker_dir)" "$1"
+}
+
+# True when server "$1"'s launcher recorded it as running and that process is still
+# alive. A marker left behind by a dead session names a PID that no longer resolves,
+# so kill -0 fails and the server reads as not running — a stale marker never keeps a
+# command blocked.
+mcp_server_running() {
+  local marker pid
+  marker=$(mcp_marker_file "$1")
+  [ -f "$marker" ] || return 1
+  IFS= read -r pid < "$marker" 2>/dev/null || return 1
+  case "$pid" in
+    '' | *[!0-9]*) return 1 ;;   # no PID recorded: treat as not running
+  esac
+  kill -0 "$pid" 2>/dev/null
 }
 
 # Resolve the very_good binary. `dart pub global activate` installs it to

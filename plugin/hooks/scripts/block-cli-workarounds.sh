@@ -247,7 +247,15 @@ if [ -z "$PAIR" ] && runs_its_argument "$CALL"; then
 fi
 
 if [ -n "$PAIR" ]; then
-  deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  # Every covered pair (test/create/packages) is served by the very-good-cli MCP server,
+  # never the dart one, so that is the only server whose absence matters here. Redirecting
+  # to a tool that was never started just sends the agent to hide the command in a wrapper
+  # the hook cannot see, losing the MCP tool's timeouts and coverage arguments with it.
+  # Deny only when that server is running; otherwise let the command through with a note.
+  if mcp_server_running "very-good-cli"; then
+    deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  fi
+  inform "The very_good_cli MCP server is not running, so '$PAIR' was allowed to run directly rather than redirected to the very_good_cli MCP tool; start that server to use the MCP tool's timeouts and coverage arguments instead."
 fi
 
 exit 0

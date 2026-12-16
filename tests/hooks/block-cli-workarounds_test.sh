@@ -23,6 +23,15 @@ FAILED=0
 STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
 
+# The hook reads a marker the very-good-cli MCP server's launcher writes to tell whether
+# that server is running. Point the hook at a marker directory under the sandbox and drive
+# it from the tests. With a marker present the hook denies as before; with none it lets the
+# command through. mark_server_running writes this script's own PID, which stays alive, so
+# the hook's liveness check (kill -0) sees a running server.
+MARKER_DIR="$STUB_DIR/mcp-markers"
+mark_server_running() { mkdir -p "$MARKER_DIR"; printf '%s\n' "$$" > "$MARKER_DIR/very-good-cli.running"; }
+mark_server_stopped() { rm -f "$MARKER_DIR/very-good-cli.running"; }
+
 # jq reaches the hook through a directory holding nothing but jq. Putting jq's own
 # directory on PATH drags its neighbours in with it, and on a Homebrew machine those
 # include dart, which no_dart then cannot make disappear.
@@ -70,13 +79,23 @@ run_hook_payload() {
   local status=0
   LAST_OUTPUT=$(printf '%s' "$payload" \
     | env -i PATH="$STUB_DIR:$BASE_PATH" HOME="$STUB_DIR" PUB_CACHE="$STUB_DIR/pub-cache" \
+        VGV_MCP_MARKER_DIR="$MARKER_DIR" \
         bash "$HOOK" 2>/dev/null) || status=$?
   if [ "$status" -ne 0 ]; then
     LAST_RESULT="exit:$status"
   elif [ -z "$LAST_OUTPUT" ]; then
     LAST_RESULT="aside"
   else
-    LAST_RESULT=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.permissionDecision // "malformed"')
+    local decision context
+    decision=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.permissionDecision // empty')
+    context=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.additionalContext // empty')
+    if [ -n "$decision" ]; then
+      LAST_RESULT="$decision"
+    elif [ -n "$context" ]; then
+      LAST_RESULT="allow-note"
+    else
+      LAST_RESULT="malformed"
+    fi
   fi
 }
 
@@ -113,6 +132,34 @@ assert_allowed() {
   fi
 }
 
+# A blocked pair is let through with an informational note when the MCP server is not
+# running. The hook adds no permissionDecision, so the host's own permission rules decide.
+assert_allowed_with_note() {
+  local cmd="$1"
+  run_hook "$cmd"
+  if [ "$LAST_RESULT" = "allow-note" ]; then
+    printf "  \033[32mPASS\033[0m  allowed+note:  %s\n" "$(label_of "$cmd")"
+    PASSED=$((PASSED + 1))
+  else
+    printf "  \033[31mFAIL\033[0m  expected allow-note but got %s:  %s\n" "$LAST_RESULT" "$(label_of "$cmd")"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
+# Assert that the last hook output's additionalContext contains a string.
+assert_note_contains() {
+  local needle="$1" label="$2"
+  local context
+  context=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.additionalContext // ""')
+  if [[ "$context" == *"$needle"* ]]; then
+    printf "  \033[32mPASS\033[0m  note mentions %-12s %s\n" "'$needle':" "$label"
+    PASSED=$((PASSED + 1))
+  else
+    printf "  \033[31mFAIL\033[0m  note lacks '%s':  %s\n    got: %s\n" "$needle" "$label" "$context"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
 # Assert that the last hook output's permissionDecisionReason contains a string.
 assert_reason_contains() {
   local needle="$1" label="$2"
@@ -131,6 +178,9 @@ assert_reason_contains() {
 
 echo "=== block-cli-workarounds tests ==="
 stub_cli 1.6.0
+# Default to a running very-good-cli MCP server, so a matched pair is denied as before.
+# The "MCP server running gate" section at the end drives the server-stopped behavior.
+mark_server_running
 echo ""
 echo "--- Should be BLOCKED ---"
 assert_blocked "dart test"
@@ -434,6 +484,48 @@ assert_reason_contains "none of it ran" "chained command, missing CLI"
 stub_cli
 assert_blocked "python3 edit_pubspec.py && dart test"
 assert_reason_contains "none of it ran" "chained command, CLI that cannot run"
+
+echo ""
+echo "--- MCP server running gate ---"
+#
+# The hook redirects to the very_good_cli MCP tool only when that server is running. In a
+# session where the SDK arrived after startup (a Claude cloud session), the server never
+# launched, so the command has to run directly rather than be sent to a tool that is absent.
+
+# Server marked running: a matched pair is denied, as everywhere above.
+stub_cli 1.6.0
+mark_server_running
+assert_blocked "flutter test"
+assert_blocked "very_good test --coverage"
+
+# No marker: the same pair is let through with a note, not denied.
+mark_server_stopped
+assert_allowed_with_note "flutter test"
+assert_allowed_with_note "dart test"
+assert_allowed_with_note "very_good create flutter_app --project-name my_app"
+assert_allowed_with_note "dart run test"
+assert_note_contains "MCP server is not running" "note explains why the command ran directly"
+
+# A command that was never a workaround still just stands aside, server or not.
+assert_allowed "dart analyze lib/foo.dart"
+
+# No dart on PATH and no marker: still allowed. The server-not-running path supersedes the
+# old dart_missing denial, so a cloud session where dart landed late can run tests directly.
+no_dart
+no_cli
+assert_allowed_with_note "flutter test"
+stub_cli
+assert_allowed_with_note "dart test"
+
+# A stale marker from a dead session names a PID that no longer resolves, so it never keeps
+# a command blocked.
+stub_cli 1.6.0
+mkdir -p "$MARKER_DIR"
+# PID 2^31 is far above any live process, so kill -0 fails and the marker reads as stale.
+printf '%s\n' "2147483647" > "$MARKER_DIR/very-good-cli.running"
+assert_allowed_with_note "flutter test"
+mark_server_stopped
+no_dart
 
 echo ""
 echo "=== Results: $PASSED passed, $FAILED failed ==="
