@@ -118,13 +118,14 @@ stop_payload() {
 
 # Runs the hook once with a payload in the current session and stores its exit status and
 # stderr in STATUS and STDERR. Usage: send <payload> [PATH] [working directory]
-# Set HOOK_CDPATH to run the hook with CDPATH exported.
+# Set HOOK_CDPATH to run the hook with CDPATH exported, and HOOK_FLUTTER_ROOT to run it
+# with FLUTTER_ROOT exported (where the hook looks for dart when PATH has none).
 send() {
   local payload path="${2:-$FULL_PATH}" cwd="${3:-$WORK_DIR}"
   payload=$(jq -c --arg s "s$SESSION" '. + {session_id: $s}' <<< "$1")
   STATUS=0
   (cd "$cwd" && printf '%s' "$payload" \
-    | env -i PATH="$path" HOME="$WORK_DIR" TMPDIR="$WORK_DIR/tmp" CDPATH="${HOOK_CDPATH:-}" \
+    | env -i PATH="$path" HOME="$WORK_DIR" TMPDIR="$WORK_DIR/tmp" CDPATH="${HOOK_CDPATH:-}" FLUTTER_ROOT="${HOOK_FLUTTER_ROOT:-}" \
       bash "$HOOK" 2>"$WORK_DIR/stderr" >/dev/null) || STATUS=$?
   STDERR=$(cat "$WORK_DIR/stderr")
 }
@@ -313,9 +314,32 @@ run_hook "$(payload_for "$WORK_DIR/loose/a.dart")"
 expect "file with no pubspec.yaml above it" 2 "has:$URI_ERROR" "lacks:not resolved"
 
 
+echo ""
+echo "--- dart cannot be found (exit 0, skipped, dart not run) ---"
+# No dart on PATH, no FLUTTER_ROOT, and (on a normal CI runner) no /opt/flutter: the file
+# is already written, so the hook skips rather than block on every save.
+stub_dart pass
 make_package "$WORK_DIR/no_dart" dart
 run_hook "$(payload_for "$WORK_DIR/no_dart/lib/a.dart")" "$WORK_DIR/jq-bin:$BASE_PATH"
-expect "dart not installed" 2 "has:dart" "lacks:pub get"
+if [ "$STATUS" = 0 ] && [[ "$STDERR" == *"dart not found"* ]] && [[ "$STDERR" == *"skipping"* ]] && ! dart_ran; then
+  pass "dart not found skips the check"
+else
+  fail "dart not found skips the check" "status $STATUS; dart_ran=$(dart_ran && echo yes || echo no); stderr: $STDERR"
+fi
+
+# dart is off PATH but reachable through FLUTTER_ROOT/bin: the hook finds it there and runs it.
+mkdir -p "$WORK_DIR/flutter-sdk/bin"
+printf '#!/bin/sh\necho "$@" >> "%s/dart-calls"\necho "No issues found!"\nexit 0\n' "$WORK_DIR" > "$WORK_DIR/flutter-sdk/bin/dart"
+chmod +x "$WORK_DIR/flutter-sdk/bin/dart"
+make_package "$WORK_DIR/via_flutter_root" dart
+HOOK_FLUTTER_ROOT="$WORK_DIR/flutter-sdk"
+run_hook "$(payload_for "$WORK_DIR/via_flutter_root/lib/a.dart")" "$WORK_DIR/jq-bin:$BASE_PATH"
+HOOK_FLUTTER_ROOT=""
+if [ "$STATUS" = 0 ] && dart_ran_on "$WORK_DIR/via_flutter_root/lib/a.dart"; then
+  pass "dart found through FLUTTER_ROOT"
+else
+  fail "dart found through FLUTTER_ROOT" "status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null); stderr: $STDERR"
+fi
 
 echo ""
 echo "--- One analyze per turn ---"

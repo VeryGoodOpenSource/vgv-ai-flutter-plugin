@@ -78,6 +78,8 @@ jobs:
         run: bash tests/hooks/allow-readonly-git_test.sh
       - name: Analyze hook tests
         run: bash tests/hooks/analyze_test.sh
+      - name: Format hook tests
+        run: bash tests/hooks/format_test.sh
       - name: Block CLI workarounds hook tests
         run: bash tests/hooks/block-cli-workarounds_test.sh
       - name: Check VGV CLI hook tests

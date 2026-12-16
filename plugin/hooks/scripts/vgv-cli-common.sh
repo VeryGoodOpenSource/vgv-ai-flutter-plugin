@@ -31,6 +31,19 @@ is_vgv_cli_tool() {
   esac
 }
 
+# True when the tool runs on another machine rather than on a server launched in this
+# environment. Two prefixes mark that: mcp__claude_ai_<server>__<tool> for a claude.ai
+# connector, which runs on the machine behind the connector, and
+# mcp__remote-devices__<server>__<tool> for a tool on the user's own computer reached from a
+# Claude cloud session. A local CLI probe would then judge the wrong machine, so the version
+# gate stands aside for these and lets the machine that actually runs the tool decide.
+runs_on_another_machine() {
+  case "$1" in
+    mcp__claude_ai_* | mcp__remote-devices__*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # True when the tool name identifies the host's shell tool. Claude Code calls it Bash,
 # Cursor calls it Shell.
 is_shell_tool() {
@@ -53,6 +66,26 @@ resolve_vgv_bin() {
     echo "$fallback"
     return 0
   fi
+  return 1
+}
+
+# Resolve the dart executable. A hook subprocess does not inherit an interactive shell's
+# PATH, and in some environments the Dart SDK lands after the session starts: Claude cloud
+# sessions install Flutter to /opt/flutter, and each shell command sets its own PATH. Look
+# on PATH first, then under $FLUTTER_ROOT/bin, then /opt/flutter/bin. Prints the path to
+# dart and returns 0, or returns 1 when none of them has it.
+resolve_dart() {
+  if command -v dart &>/dev/null; then
+    command -v dart
+    return 0
+  fi
+  local candidate
+  for candidate in "${FLUTTER_ROOT:+$FLUTTER_ROOT/bin/dart}" "/opt/flutter/bin/dart"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
   return 1
 }
 

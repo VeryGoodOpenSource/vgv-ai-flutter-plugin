@@ -10,6 +10,9 @@
 # analysis takes longer than a per-edit timeout still gets a result.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/vgv-cli-common.sh"
+
 # Read the hook payload from stdin
 input=$(cat)
 
@@ -29,6 +32,14 @@ state_dir="${state_dir%/}/vgv-ai-flutter-plugin/analyze"
 list_file="$state_dir/$session.files"
 # The output of the last blocking run, so a stop that already sent it can end the turn.
 last_file="$state_dir/$session.last"
+
+# Skip, rather than block, when dart cannot be found: the file is already written, so a
+# blocking error here would only mislead the agent on every save in an environment where
+# the SDK is not yet on the hook's PATH.
+if ! dart_bin=$(resolve_dart); then
+  echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
+  exit 0
+fi
 
 # Prints the directory of the package that holds $1 when its dependencies are not
 # resolved, and fails otherwise. The package is the nearest directory with a
@@ -85,7 +96,7 @@ analyze_turn() {
   fi
 
   local output status=0
-  output=$(dart analyze "${files[@]}" 2>&1) || status=$?
+  output=$("$dart_bin" analyze "${files[@]}" 2>&1) || status=$?
   if [[ "$status" == 0 ]]; then
     clear_state
     exit 0
