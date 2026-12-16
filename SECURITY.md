@@ -32,7 +32,7 @@ Send an email to `tools@verygood.ventures` with a `[SECURITY]` subject prefix.
 
 ## Scope
 
-This is a documentation-only plugin with no Dart/Flutter source code. The security-relevant surface areas are:
+This is a skills-and-hooks plugin with no application Dart/Flutter source code; its one Dart program is the analysis daemon sidecar. The security-relevant surface areas are:
 
 ### Skill Files (`skills/*/SKILL.md`, `skills/*/reference.md`)
 
@@ -45,6 +45,12 @@ This is a documentation-only plugin with no Dart/Flutter source code. The securi
 - Command injection vulnerabilities
 - Unsafe path handling
 - Unintended code execution
+
+### Analysis Daemon (`hooks/daemon/analysis_daemon.dart`)
+
+- Exposure of its HTTP endpoint beyond loopback, or a weak/guessable bearer token
+- World-readable registry files leaking the port or token
+- Unintended file reads or writes outside the analyzed project
 
 ### Plugin Manifest & MCP Config (`.claude-plugin/plugin.json`, `.mcp.json`)
 

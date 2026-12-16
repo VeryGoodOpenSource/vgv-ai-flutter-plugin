@@ -22,6 +22,11 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+# The daemon cases compute the registry path exactly as the hook does. Sourcing the shared
+# helpers lets the test place a stub registry where the hook will look for it.
+# shellcheck source=../../plugin/hooks/scripts/analysis-daemon-common.sh
+source "$HOOKS_DIR/analysis-daemon-common.sh"
+
 PASSED=0
 FAILED=0
 
@@ -111,13 +116,17 @@ payload_for() { jq -cn --arg p "$1" '{tool_name:"Edit",tool_input:{file_path:$p}
 
 # Runs the hook and stores its exit status and stderr in STATUS and STDERR.
 # Usage: run_hook <payload> [PATH] [working directory]
-# Set HOOK_CDPATH to run the hook with CDPATH exported.
+# Set HOOK_CDPATH to run the hook with CDPATH exported, HOOK_DAEMON to set
+# VGV_ANALYZE_DAEMON, and HOOK_LAUNCHER to point daemon spawning at a stub.
 run_hook() {
   local payload="$1" path="${2:-$FULL_PATH}" cwd="${3:-$WORK_DIR}"
   rm -f "$WORK_DIR/dart-calls"
   STATUS=0
   (cd "$cwd" && printf '%s' "$payload" \
-    | env -i PATH="$path" HOME="$WORK_DIR" CDPATH="${HOOK_CDPATH:-}" bash "$HOOK" 2>"$WORK_DIR/stderr" >/dev/null) || STATUS=$?
+    | env -i PATH="$path" HOME="$WORK_DIR" CDPATH="${HOOK_CDPATH:-}" \
+        VGV_ANALYZE_DAEMON="${HOOK_DAEMON:-}" \
+        VGV_ANALYZE_DAEMON_LAUNCHER="${HOOK_LAUNCHER:-}" \
+        bash "$HOOK" 2>"$WORK_DIR/stderr" >/dev/null) || STATUS=$?
   STDERR=$(cat "$WORK_DIR/stderr")
 }
 
@@ -302,6 +311,151 @@ make_package "$WORK_DIR/no_dart" dart
 run_hook "$(payload_for "$WORK_DIR/no_dart/lib/a.dart")" "$WORK_DIR/jq-bin:$BASE_PATH"
 expect "dart not installed" 2 "has:dart" "lacks:pub get"
 
+
+echo ""
+echo "--- Warm analysis daemon ---"
+
+# The daemon helpers need a few more tools than the cold path. Adding them to the stub
+# PATH does not change any case above, which never reaches the daemon code because curl is
+# absent from their PATH.
+for tool in cut head sha1sum nohup; do
+  ln -s "$(command -v "$tool")" "$WORK_DIR/sys-bin/$tool"
+done
+
+# curl lives in its own directory so only the daemon cases below see it. With it present
+# the hook tries the daemon; without it the hook falls back exactly as before.
+mkdir -p "$WORK_DIR/curl-bin"
+DAEMON_PATH="$WORK_DIR/curl-bin:$FULL_PATH"
+
+# A stub curl that answers /health and /analyze from files under WORK_DIR, so the cases
+# control the daemon's replies without a real daemon or network.
+cat > "$WORK_DIR/curl-bin/curl" <<EOF
+#!/bin/sh
+for arg in "\$@"; do
+  case "\$arg" in
+    */health) [ -f "$WORK_DIR/curl-health" ] && cat "$WORK_DIR/curl-health"; exit 0 ;;
+    */analyze) [ -f "$WORK_DIR/curl-analyze" ] && cat "$WORK_DIR/curl-analyze"; exit 0 ;;
+  esac
+done
+exit 0
+EOF
+chmod +x "$WORK_DIR/curl-bin/curl"
+
+# A stub launcher so daemon_spawn never compiles or runs a real daemon; it only records
+# that a spawn was attempted.
+cat > "$WORK_DIR/stub-launcher.sh" <<EOF
+#!/bin/sh
+echo "\$@" >> "$WORK_DIR/spawn-calls"
+EOF
+chmod +x "$WORK_DIR/stub-launcher.sh"
+HOOK_LAUNCHER="$WORK_DIR/stub-launcher.sh"
+
+# The registry path for a root, computed under the same env the hook runs in (HOME set,
+# XDG_CACHE_HOME and PATH as the hook sees them) so the stub lands where the hook looks.
+daemon_reg_for() { ( unset XDG_CACHE_HOME; export HOME="$WORK_DIR" PATH="$DAEMON_PATH"; daemon_registry_file "$1" ); }
+root_for() { ( export PATH="$DAEMON_PATH"; resolve_project_root "$1" ); }
+write_registry() {
+  local root reg
+  root=$(root_for "$1"); reg=$(daemon_reg_for "$root")
+  mkdir -p "$(dirname "$reg")"
+  printf '{"pid":1,"port":5999,"token":"tok","root":"%s","dartVersion":"3.6.0","startedAt":"now"}' "$root" > "$reg"
+}
+remove_registry() { local root reg; root=$(root_for "$1"); reg=$(daemon_reg_for "$root"); rm -f "$reg"; }
+set_health() { printf '%s' "$1" > "$WORK_DIR/curl-health"; }
+set_analyze() { printf '%s' "$1" > "$WORK_DIR/curl-analyze"; }
+spawn_attempted() { [ -e "$WORK_DIR/spawn-calls" ]; }
+wait_for_spawn() { local n=20; while [ "$n" -gt 0 ] && ! spawn_attempted; do sleep 0.1; n=$((n - 1)); done; }
+
+run_daemon_hook() { rm -f "$WORK_DIR/spawn-calls"; run_hook "$1" "$DAEMON_PATH"; }
+
+HEALTHY='{"ready":true,"dartVersion":"3.6.0"}'
+UNHEALTHY='{"ready":false,"dartVersion":"3.6.0"}'
+
+# Opt-out keeps today's behavior even with a healthy daemon reachable.
+stub_dart pass
+make_package "$WORK_DIR/opt_out" dart
+resolve "$WORK_DIR/opt_out"
+write_registry "$WORK_DIR/opt_out/lib/a.dart"
+set_health "$HEALTHY"
+set_analyze '{"ok":true,"fatal":true,"text":"should be ignored"}'
+HOOK_DAEMON=0 run_daemon_hook "$(payload_for "$WORK_DIR/opt_out/lib/a.dart")"
+HOOK_DAEMON=""
+if [ "$STATUS" = 0 ] && dart_ran_on "$WORK_DIR/opt_out/lib/a.dart"; then
+  pass "VGV_ANALYZE_DAEMON=0 uses the cold path"
+else
+  fail "VGV_ANALYZE_DAEMON=0 uses the cold path" "status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+
+# Healthy daemon, clean file: exit 0 and no cold analyze. The stub dart would exit 2 if the
+# hook fell back, so exit 0 proves the daemon answered.
+stub_dart type-error
+make_package "$WORK_DIR/d_clean" dart
+resolve "$WORK_DIR/d_clean"
+write_registry "$WORK_DIR/d_clean/lib/a.dart"
+set_health "$HEALTHY"
+set_analyze '{"ok":true,"fatal":false,"text":"","diagnostics":[]}'
+run_daemon_hook "$(payload_for "$WORK_DIR/d_clean/lib/a.dart")"
+if [ "$STATUS" = 0 ] && ! dart_ran_on "$WORK_DIR/d_clean/lib/a.dart"; then
+  pass "healthy daemon, clean file -> exit 0, no cold analyze"
+else
+  fail "healthy daemon, clean file -> exit 0, no cold analyze" "status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+
+# Healthy daemon, errors: exit 2 with the daemon's text, no cold analyze. The stub dart
+# would exit 0 on fallback, so exit 2 proves the daemon answered.
+stub_dart pass
+make_package "$WORK_DIR/d_err" dart
+resolve "$WORK_DIR/d_err"
+write_registry "$WORK_DIR/d_err/lib/a.dart"
+set_health "$HEALTHY"
+set_analyze '{"ok":true,"fatal":true,"text":"  error • oops • a.dart:1:12 • return_of_invalid_type","diagnostics":[]}'
+run_daemon_hook "$(payload_for "$WORK_DIR/d_err/lib/a.dart")"
+expect "healthy daemon, errors -> exit 2 with daemon text" 2 "has:return_of_invalid_type"
+if dart_ran_on "$WORK_DIR/d_err/lib/a.dart"; then
+  fail "healthy daemon, errors -> no cold analyze" "cold analyze ran: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+else
+  pass "healthy daemon, errors -> no cold analyze"
+fi
+
+# Daemon reporting unresolved imports still routes through the pub get message, same as the
+# cold path, so parity holds whichever answered.
+stub_dart pass
+make_package "$WORK_DIR/d_uri" dart
+write_registry "$WORK_DIR/d_uri/lib/a.dart"
+set_health "$HEALTHY"
+set_analyze '{"ok":true,"fatal":true,"text":"  error • unresolved • a.dart:1:8 • uri_does_not_exist","diagnostics":[]}'
+run_daemon_hook "$(payload_for "$WORK_DIR/d_uri/lib/a.dart")"
+expect "daemon uri_does_not_exist -> pub get message" 2 \
+  "has:\`dart pub get\`" "$(names_package "$WORK_DIR/d_uri")" "lacks:$URI_ERROR"
+
+# Unhealthy daemon: fall back to a cold analyze and spawn a fresh one.
+stub_dart pass
+make_package "$WORK_DIR/d_unhealthy" dart
+resolve "$WORK_DIR/d_unhealthy"
+write_registry "$WORK_DIR/d_unhealthy/lib/a.dart"
+set_health "$UNHEALTHY"
+run_daemon_hook "$(payload_for "$WORK_DIR/d_unhealthy/lib/a.dart")"
+wait_for_spawn
+if [ "$STATUS" = 0 ] && dart_ran_on "$WORK_DIR/d_unhealthy/lib/a.dart" && spawn_attempted; then
+  pass "unhealthy daemon -> cold fallback and respawn"
+else
+  fail "unhealthy daemon -> cold fallback and respawn" "status $STATUS; spawn=$(spawn_attempted && echo yes || echo no); calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+
+# No registry at all: fall back to a cold analyze and spawn one for later edits.
+stub_dart pass
+make_package "$WORK_DIR/d_absent" dart
+resolve "$WORK_DIR/d_absent"
+remove_registry "$WORK_DIR/d_absent/lib/a.dart"
+run_daemon_hook "$(payload_for "$WORK_DIR/d_absent/lib/a.dart")"
+wait_for_spawn
+if [ "$STATUS" = 0 ] && dart_ran_on "$WORK_DIR/d_absent/lib/a.dart" && spawn_attempted; then
+  pass "absent daemon -> cold fallback and spawn"
+else
+  fail "absent daemon -> cold fallback and spawn" "status $STATUS; spawn=$(spawn_attempted && echo yes || echo no); calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+
+HOOK_LAUNCHER=""
 
 echo ""
 echo "=== Results: $PASSED passed, $FAILED failed ==="
