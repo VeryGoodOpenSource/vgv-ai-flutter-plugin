@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: testing-limits-concurrency-on-a-small-machine
+plugins: ["../../../plugin"]
+context:
+  scaffold_script: fixture.sh
