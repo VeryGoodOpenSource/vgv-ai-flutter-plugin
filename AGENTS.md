@@ -231,7 +231,7 @@ from `vgv-cli-common.sh`. The following hook is **agent-scoped** — it is decla
 
 These run **after** a tool call completes:
 
-- `Edit|Write` matcher → `analyze.sh` — records the modified `.dart` file's absolute path in `${TMPDIR:-/tmp}/vgv-ai-flutter-plugin/analyze/<session_id>.files` and exits 0. It starts no Dart VM; the Stop hook analyzes the file
+- `Edit|Write` matcher → `analyze.sh` — records the modified `.dart` file's absolute path in `${XDG_CACHE_HOME:-~/.cache}/vgv-ai-flutter-plugin/analyze/<session_id>.files` (a per-user cache, not a world-writable `/tmp` subtree) and exits 0. Recording needs no Dart SDK, so an edit made before `dart` is on the hook's `PATH` is still recorded; the Stop hook resolves `dart` and analyzes the file
 - `Edit|Write` matcher → `format.sh` — runs `dart format` on the modified `.dart` file; always exits 0 (non-blocking). It resolves `dart` on `PATH`, then `$FLUTTER_ROOT/bin`, then `/opt/flutter/bin` (hooks do not inherit a login shell's `PATH`, and cloud sessions install Flutter to `/opt/flutter` after the session starts); when none has `dart` it exits 0 with a one-line skip notice, so a missing SDK is reported instead of silently swallowed
 
 ### Stop Hooks

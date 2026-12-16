@@ -27,19 +27,14 @@ session=$(jq -r '.session_id // empty' <<< "$input")
 session=${session//[^A-Za-z0-9_-]/_}
 session=${session:-default}
 
-state_dir="${TMPDIR:-/tmp}"
+# Keep the session list in a per-user cache, not a world-writable /tmp subtree: on Linux
+# TMPDIR is usually unset, so a shared /tmp/vgv-ai-flutter-plugin would let another user
+# pre-create it and plant a <session>.last symlink the printf below would follow.
+state_dir="${XDG_CACHE_HOME:-$HOME/.cache}"
 state_dir="${state_dir%/}/vgv-ai-flutter-plugin/analyze"
 list_file="$state_dir/$session.files"
 # The output of the last blocking run, so a stop that already sent it can end the turn.
 last_file="$state_dir/$session.last"
-
-# Skip, rather than block, when dart cannot be found: the file is already written, so a
-# blocking error here would only mislead the agent on every save in an environment where
-# the SDK is not yet on the hook's PATH.
-if ! dart_bin=$(resolve_dart); then
-  echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
-  exit 0
-fi
 
 # Prints the directory of the package that holds $1 when its dependencies are not
 # resolved, and fails otherwise. The package is the nearest directory with a
@@ -92,6 +87,17 @@ analyze_turn() {
   done < "$list_file"
   if [[ ${#files[@]} -eq 0 ]]; then
     clear_state
+    exit 0
+  fi
+
+  # Resolving dart belongs here, not on the PostToolUse path: recording an edit needs no
+  # SDK, so an edit made before the SDK is on PATH (e.g. a cloud session before
+  # /opt/flutter is installed) must still be recorded. Skip, rather than block, when dart
+  # cannot be found: the files are already recorded, and the list is left in place so a
+  # later turn can analyze them once the SDK is available.
+  local dart_bin
+  if ! dart_bin=$(resolve_dart); then
+    echo "analyze hook: dart not found on PATH, in \$FLUTTER_ROOT/bin, or /opt/flutter/bin, skipping" >&2
     exit 0
   fi
 

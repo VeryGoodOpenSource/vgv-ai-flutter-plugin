@@ -341,6 +341,25 @@ else
   fail "dart found through FLUTTER_ROOT" "status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null); stderr: $STDERR"
 fi
 
+# Recording needs no SDK: an edit made while dart is off PATH is still recorded, so once a
+# later turn runs Stop with dart available the file is analyzed. Record with no dart on
+# PATH (PostToolUse only), then Stop with dart present.
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+stub_dart type-error
+make_package "$WORK_DIR/record_no_dart" dart
+send "$(payload_for "$WORK_DIR/record_no_dart/lib/a.dart")" "$WORK_DIR/jq-bin:$BASE_PATH"
+if [ "$STATUS" = 0 ] && [ -z "$STDERR" ] && ! dart_ran; then
+  send "$(stop_payload)"
+  if [ "$STATUS" = 2 ] && dart_ran_on "$WORK_DIR/record_no_dart/lib/a.dart"; then
+    pass "edit recorded without dart is analyzed once dart is available"
+  else
+    fail "edit recorded without dart is analyzed once dart is available" "stop status $STATUS; calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null); stderr: $STDERR"
+  fi
+else
+  fail "edit recorded without dart is analyzed once dart is available" "record status $STATUS; dart_ran=$(dart_ran && echo yes || echo no); stderr: $STDERR"
+fi
+
 echo ""
 echo "--- One analyze per turn ---"
 stub_dart type-error
