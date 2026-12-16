@@ -23,6 +23,15 @@ if ! is_vgv_cli_tool "$TOOL_NAME"; then
   exit 0
 fi
 
+# This hook probes the CLI in its own environment, which is only the right machine to judge
+# when the tool runs here too. A Very Good CLI tool reached through a claude.ai connector
+# runs on the machine behind the connector — the user's own computer from a Claude cloud
+# session, say — so checking for the CLI in this container would judge the wrong machine.
+# Stand aside and leave the decision to the machine that actually runs the call.
+if runs_on_another_machine "$TOOL_NAME"; then
+  exit 0
+fi
+
 cli_status=$(check_vgv_cli)
 case "$cli_status" in
   not_installed)

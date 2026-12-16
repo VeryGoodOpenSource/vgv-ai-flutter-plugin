@@ -92,6 +92,10 @@ assert_decision() {
 
 VGV_TOOL='{"tool_name":"mcp__very-good-cli__create","tool_input":{}}'
 VGV_PLUGIN_TOOL='{"tool_name":"mcp__plugin_vgv-ai-flutter-plugin_very-good-cli__test","tool_input":{}}'
+# A Very Good CLI tool reached through a claude.ai connector, i.e. running on the machine
+# behind the connector (the user's own computer from a Claude cloud session) rather than in
+# this container. Claude Code names connector tools mcp__claude_ai_<server>__<tool>.
+VGV_CONNECTOR_TOOL='{"tool_name":"mcp__claude_ai_very-good-cli__create","tool_input":{}}'
 
 echo "=== check-vgv-cli tests ==="
 echo ""
@@ -124,6 +128,16 @@ stub_cli 0.9.0
 assert_decision deny  "major version below minimum"       "$VGV_TOOL"
 no_cli
 assert_decision deny  "CLI not installed"                 "$VGV_TOOL"
+
+echo ""
+echo "--- Very Good CLI tool running on another machine (stand aside) ---"
+# The tool runs on the machine behind the claude.ai connector, so this container's CLI is
+# the wrong machine to judge. The hook must stand aside even where a local server with the
+# same version state would be denied.
+no_cli
+assert_decision aside "connector tool, CLI absent here"   "$VGV_CONNECTOR_TOOL"
+stub_cli 1.5.0
+assert_decision aside "connector tool, local CLI outdated" "$VGV_CONNECTOR_TOOL"
 
 echo ""
 echo "--- CLI reachable only through the pub-cache fallback ---"

@@ -31,6 +31,19 @@ is_vgv_cli_tool() {
   esac
 }
 
+# True when the tool is reached through a claude.ai connector rather than a server launched
+# in this environment. Claude Code names connector tools mcp__claude_ai_<server>__<tool>. A
+# Very Good CLI tool with that prefix runs on the machine behind the connector — for example
+# the user's own computer reached from a Claude cloud session — and not where this hook runs.
+# A local CLI probe would then judge the wrong machine, so the version gate stands aside for
+# these and lets the machine that actually runs the tool decide.
+runs_on_another_machine() {
+  case "$1" in
+    mcp__claude_ai_*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # True when the tool name identifies the host's shell tool. Claude Code calls it Bash,
 # Cursor calls it Shell.
 is_shell_tool() {
