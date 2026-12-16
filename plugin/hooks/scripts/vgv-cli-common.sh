@@ -69,6 +69,26 @@ resolve_vgv_bin() {
   return 1
 }
 
+# Resolve the dart executable. A hook subprocess does not inherit an interactive shell's
+# PATH, and in some environments the Dart SDK lands after the session starts: Claude cloud
+# sessions install Flutter to /opt/flutter, and each shell command sets its own PATH. Look
+# on PATH first, then under $FLUTTER_ROOT/bin, then /opt/flutter/bin. Prints the path to
+# dart and returns 0, or returns 1 when none of them has it.
+resolve_dart() {
+  if command -v dart &>/dev/null; then
+    command -v dart
+    return 0
+  fi
+  local candidate
+  for candidate in "${FLUTTER_ROOT:+$FLUTTER_ROOT/bin/dart}" "/opt/flutter/bin/dart"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Check Very Good CLI availability and version.
 # Returns: "ok", "not_installed", "outdated:<version>", "dart_missing", or "unverifiable".
 #
