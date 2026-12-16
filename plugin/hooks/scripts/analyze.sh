@@ -119,17 +119,34 @@ analyze_turn() {
 
   # Without resolved dependencies every package: import fails with
   # uri_does_not_exist, and the errors that follow from those imports are just as
-  # misleading, so the whole output is replaced. Failures with no such error pass
-  # through, since pub get would not fix them.
+  # misleading, so those packages' output is replaced with pub get guidance.
+  # Failures with no such error pass through, since pub get would not fix them.
   if [[ "$output" == *uri_does_not_exist* ]]; then
-    local package_dir packages=() pub reported=""
+    local package_dir packages=() resolved_files=() pub reported=""
     for file in "${files[@]}"; do
-      package_dir=$(unresolved_package_dir "$file") || continue
-      [[ "$reported" == *"|$package_dir|"* ]] && continue
-      reported+="|$package_dir|"
-      packages+=("$package_dir")
+      if package_dir=$(unresolved_package_dir "$file"); then
+        [[ "$reported" == *"|$package_dir|"* ]] && continue
+        reported+="|$package_dir|"
+        packages+=("$package_dir")
+      else
+        # The file's package is resolved, so its own analyzer output is real and
+        # pub get would not change it.
+        resolved_files+=("$file")
+      fi
     done
     if [[ ${#packages[@]} -gt 0 ]]; then
+      # The combined run mixed the unresolved packages' noise with real errors in
+      # the resolved files. Re-analyze the resolved files alone so those errors are
+      # not hidden behind an unrelated package's missing dependencies, then point at
+      # the packages pub get would fix.
+      if [[ ${#resolved_files[@]} -gt 0 ]]; then
+        local resolved_output resolved_status=0
+        resolved_output=$("$dart_bin" analyze "${resolved_files[@]}" 2>&1) || resolved_status=$?
+        if [[ "$resolved_status" != 0 ]]; then
+          echo "analyze hook: \`dart analyze\` found issues in the Dart files changed this turn:" >&2
+          echo "$resolved_output" >&2
+        fi
+      fi
       for package_dir in "${packages[@]}"; do
         pub="dart"
         grep -Eq '^[^#]*sdk:[[:space:]]*["'\'']?flutter' "$package_dir/pubspec.yaml" && pub="flutter"

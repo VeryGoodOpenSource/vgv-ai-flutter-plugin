@@ -279,6 +279,46 @@ expect "package nested in a resolved package that is not its workspace" 2 \
   "$(names_package "$WORK_DIR/parent/example")" "lacks:$URI_ERROR"
 
 echo ""
+echo "--- Resolved and unresolved packages in one turn (exit 2, real error kept) ---"
+# A turn edits a file in a resolved package with a real type error and a file in an
+# unresolved package. The combined run mixes the type error with the unresolved
+# package's uri_does_not_exist noise; the hook must re-analyze the resolved file so
+# its real error survives, while still pointing pub get at the unresolved package.
+make_package "$WORK_DIR/mixed_resolved" dart
+resolve "$WORK_DIR/mixed_resolved"
+make_package "$WORK_DIR/mixed_unresolved" dart
+# A stub that answers the combined run with the unresolved package's error and the
+# resolved-file re-run with a plain type error, keyed on whether the unresolved file
+# is among its arguments.
+cat > "$WORK_DIR/dart-bin/dart" <<EOF
+#!/bin/sh
+echo "\$@" >> "$WORK_DIR/dart-calls"
+case " \$* " in
+  *" $WORK_DIR/mixed_unresolved/lib/a.dart "*)
+    printf 'error - a.dart:1:8 - Target of URI does not exist. - %s\n' "$URI_ERROR"
+    printf 'error - a.dart:2:13 - The function join is not defined. - %s\n' "$FOLLOW_ON_ERROR" ;;
+  *)
+    printf 'error - a.dart:1:12 - A value of type String cannot be returned. - %s\n' "$TYPE_ERROR" ;;
+esac
+exit 3
+EOF
+chmod +x "$WORK_DIR/dart-bin/dart"
+SESSION=$((SESSION + 1))
+rm -f "$WORK_DIR/dart-calls"
+send "$(payload_for "$WORK_DIR/mixed_resolved/lib/a.dart")"
+send "$(payload_for "$WORK_DIR/mixed_unresolved/lib/a.dart")"
+send "$(stop_payload)"
+expect "resolved package's real error survives the unresolved package" 2 \
+  "has:$TYPE_ERROR" "$(names_package "$WORK_DIR/mixed_unresolved")" "has:\`dart pub get\`" \
+  "lacks:$URI_ERROR" "lacks:$FOLLOW_ON_ERROR"
+if dart_ran_on "$WORK_DIR/mixed_resolved/lib/a.dart"; then
+  pass "resolved file is re-analyzed on its own"
+else
+  fail "resolved file is re-analyzed on its own" "calls: $(cat "$WORK_DIR/dart-calls" 2>/dev/null)"
+fi
+stub_dart uri-error
+
+echo ""
 echo "--- Dependencies resolved (exit 2, analyzer output passed through) ---"
 make_package "$WORK_DIR/resolved" dart
 resolve "$WORK_DIR/resolved"
