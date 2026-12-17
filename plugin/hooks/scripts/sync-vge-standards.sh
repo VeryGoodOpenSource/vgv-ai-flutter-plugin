@@ -30,11 +30,15 @@ LOCK="$ROOT/.lock"
 DEADLINE=8           # seconds for the whole run; the hook timeout is 10
 FETCH_MAX_TIME=5     # seconds, cap for one manifest or index request
 CONNECT_TIMEOUT=3    # seconds
-PARALLEL_MAX=6       # concurrent document downloads
 LOCK_STALE_MIN=1     # minutes before a lock counts as left by a killed run
 MAX_BYTES=1048576    # per response
 
-CURL_OPTS=(-sS --proto =https --connect-timeout "$CONNECT_TIMEOUT" --max-filesize "$MAX_BYTES")
+# curl is always started as `curl -q`, so it never reads a config file such as .curlrc,
+# and it is never handed a path to write: everything it receives goes to stdout, and
+# -w reports to stderr. The script stores responses under fixed names in $TMP and spells
+# out the .json, .etag or .md of every file it keeps, so no write can land on a
+# program's config file. -s without -S keeps curl's own errors off stderr.
+CURL_OPTS=(-s --proto =https --connect-timeout "$CONNECT_TIMEOUT" --max-filesize "$MAX_BYTES")
 
 # --- helpers -------------------------------------------------------------------------
 
@@ -51,34 +55,42 @@ pause() {
   exit 0
 }
 
-# fetch URL OUT [ETAG] — sets FETCH_CODE (000 on any transport failure) and FETCH_ETAG.
+# fetch URL [ETAG] — leaves the response body in $TMP/body and sets FETCH_CODE (000 on
+# any transport failure) and FETCH_ETAG. curl prints the headers ahead of the body (-i),
+# and reports the status and the header length on stderr, which splits the two.
 fetch() {
-  local url=$1 out=$2 etag=${3:-} budget
+  local url=$1 etag=${2:-} budget meta header_size
   FETCH_CODE=000
   FETCH_ETAG=""
+  rm -f "$TMP/body"
   budget=$((DEADLINE - SECONDS))
   [ "$budget" -ge 1 ] || return 0
   [ "$budget" -gt "$FETCH_MAX_TIME" ] && budget=$FETCH_MAX_TIME
-  local args=("${CURL_OPTS[@]}" --max-time "$budget"
-    -o "$out" -D "$out.headers" -w '%{http_code}')
+  local args=("${CURL_OPTS[@]}" --max-time "$budget" -i -w '%{stderr}%{http_code} %{size_header}')
   [ -n "$etag" ] && args+=(-H "If-None-Match: $etag")
-  FETCH_CODE=$(curl "${args[@]}" "$url" 2>/dev/null) || FETCH_CODE=000
-  FETCH_ETAG=$(grep -i '^etag:' "$out.headers" 2>/dev/null | tail -n 1 | cut -d: -f2- \
-    | tr -d '\r' | sed 's/^ *//')
+  meta=$(curl -q "${args[@]}" "$url" 2>&1 > "$TMP/response") || meta="000 0"
+  read -r FETCH_CODE header_size <<< "$meta"
+  if ! [[ "$FETCH_CODE" =~ ^[1-9][0-9]{2}$ && "$header_size" =~ ^[1-9][0-9]*$ ]]; then
+    FETCH_CODE=000
+    return 0
+  fi
+  FETCH_ETAG=$(head -c "$header_size" "$TMP/response" | grep -i '^etag:' | tail -n 1 \
+    | cut -d: -f2- | tr -d '\r' | sed 's/^ *//')
   [[ "$FETCH_ETAG" =~ ^(W/)?\"[^\"]*\"$ ]] || FETCH_ETAG=""
-  rm -f "$out.headers"
+  tail -c +"$((header_size + 1))" "$TMP/response" > "$TMP/body"
+  rm -f "$TMP/response"
 }
 
-# An ETag is only sent when the file it validates is still on disk.
-stored_etag() { [ -f "$1" ] && cat "$1.etag" 2>/dev/null; }
+# stored_etag FILE ETAG_FILE — an ETag is only sent when the file it validates is still
+# on disk.
+stored_etag() { [ -f "$1" ] && cat "$2" 2>/dev/null; }
 
-# save_etag FILE ETAG — stores ETAG next to FILE, or drops a stale one when ETAG is empty.
+# save_etag ETAG_FILE ETAG — stores ETAG, or drops a stale one when ETAG is empty.
 save_etag() {
-  local etag_file="${1%.json}.etag"
   if [ -n "$2" ]; then
-    printf '%s\n' "$2" > "$etag_file"
+    printf '%s\n' "$2" > "$1"
   else
-    rm -f "$etag_file"
+    rm -f "$1"
   fi
 }
 
@@ -99,14 +111,15 @@ valid_entry() {
 }
 
 # place_verified FILE PATH SHA BYTES — moves FILE to PATH in the cache only when its
-# size and sha256 match the index.
+# size and sha256 match the index. valid_entry already made PATH end in .md; the name
+# is written with that .md spelled out, so it can never be a program's config file.
 place_verified() {
-  local file=$1 path=$2 sha=$3 bytes=$4
+  local file=$1 stem=${2%.md} sha=$3 bytes=$4
   [ -f "$file" ] \
     && [ "$(wc -c < "$file" | tr -d ' ')" = "$bytes" ] \
     && [ "$(sha256 "$file")" = "$sha" ] \
-    && mkdir -p "$(dirname "$MAJOR_DIR/$path")" \
-    && mv -f "$file" "$MAJOR_DIR/$path"
+    && mkdir -p "$(dirname "$MAJOR_DIR/$stem.md")" \
+    && mv -f "$file" "$MAJOR_DIR/$stem.md"
 }
 
 # --- steps ---------------------------------------------------------------------------
@@ -155,11 +168,11 @@ take_lock() {
 
 # Anything but a valid 200 falls back to the stored copy.
 sync_manifest() {
-  fetch "$VGE_ORIGIN/bundles/manifest.json" "$TMP/manifest.json" \
-    "$(stored_etag "$ROOT/manifest.json")"
-  if [ "$FETCH_CODE" = 200 ] && valid_manifest "$TMP/manifest.json"; then
-    mv -f "$TMP/manifest.json" "$ROOT/manifest.json" || exit 0
-    save_etag "$ROOT/manifest.json" "$FETCH_ETAG"
+  fetch "$VGE_ORIGIN/bundles/manifest.json" \
+    "$(stored_etag "$ROOT/manifest.json" "$ROOT/manifest.etag")"
+  if [ "$FETCH_CODE" = 200 ] && valid_manifest "$TMP/body"; then
+    mv -f "$TMP/body" "$ROOT/manifest.json" || exit 0
+    save_etag "$ROOT/manifest.etag" "$FETCH_ETAG"
   fi
   valid_manifest "$ROOT/manifest.json" || exit 0
 }
@@ -182,44 +195,57 @@ sync_index() {
   local index_url
   index_url=$(jq -r '.index' "$ROOT/manifest.json")
   [[ "$index_url" == "$VGE_ORIGIN/bundles/$VGE_TARGET_MAJOR/"* ]] || exit 0
-  fetch "$index_url" "$TMP/index.json" "$(stored_etag "$MAJOR_DIR/index.json")"
+  fetch "$index_url" "$(stored_etag "$MAJOR_DIR/index.json" "$MAJOR_DIR/index.etag")"
   [ "$FETCH_CODE" = 200 ] || exit 0
+  mv -f "$TMP/body" "$TMP/index.json" || exit 0
   jq -e --argjson m "$VGE_TARGET_MAJOR" '.major == $m and (.docs | type == "array")' \
     "$TMP/index.json" >/dev/null 2>&1 || exit 0
   INDEX_ETAG=$FETCH_ETAG
 }
 
-# Picks out what is missing or stale, fetches it in one parallel curl run that reuses
-# the connection (URL and -o pairs passed as arguments, no config file), then verifies
-# each file before moving it into place. Writes the accepted paths to $TMP/listed and
-# sets COMPLETE=0 when any document did not land.
+# Picks out what is missing or stale and fetches it in one curl run that reuses the
+# connection. The transfers run one after another and write to stdout back to back;
+# -w reports each one's status and size on stderr, in the same order, which is how
+# the stream is cut back into documents. Each one is verified before it is moved into
+# place. Writes the accepted paths to $TMP/listed and sets COMPLETE=0 when any
+# document did not land.
 sync_docs() {
-  local pending=0 budget path url sha bytes i
-  local -a downloads=()
+  local pending=0 offset=0 budget path url sha bytes code size
+  local -a urls=()
   COMPLETE=1
-  mkdir "$TMP/dl" || exit 0
   : > "$TMP/listed"
   : > "$TMP/wanted"
+  : > "$TMP/docs"
+  : > "$TMP/sizes"
 
   while IFS=$'\t' read -r path url sha bytes; do
     valid_entry "$path" "$url" "$sha" "$bytes" || continue
     printf '%s\n' "$path" >> "$TMP/listed"
     [ -f "$MAJOR_DIR/$path" ] && [ "$(sha256 "$MAJOR_DIR/$path")" = "$sha" ] && continue
     pending=$((pending + 1))
-    printf '%s\t%s\t%s\t%s\n' "$pending" "$path" "$sha" "$bytes" >> "$TMP/wanted"
-    downloads+=("$url" -o "$TMP/dl/$pending")
+    printf '%s\t%s\t%s\n' "$path" "$sha" "$bytes" >> "$TMP/wanted"
+    urls+=("$url")
   done < <(jq -r '.docs[] | [.path, .url, .sha256, (.bytes | tostring)] | @tsv' \
     "$TMP/index.json" 2>/dev/null)
 
   [ "$pending" -gt 0 ] || return 0
   budget=$((DEADLINE - SECONDS))
   if [ "$budget" -ge 1 ]; then
-    curl "${CURL_OPTS[@]}" --fail --max-time "$budget" \
-      --parallel --parallel-max "$PARALLEL_MAX" "${downloads[@]}" >/dev/null 2>&1
+    curl -q "${CURL_OPTS[@]}" --max-time "$budget" -w '%{stderr}%{http_code} %{size_download}\n' \
+      "${urls[@]}" > "$TMP/docs" 2> "$TMP/sizes"
   fi
-  while IFS=$'\t' read -r i path sha bytes; do
-    place_verified "$TMP/dl/$i" "$path" "$sha" "$bytes" || COMPLETE=0
-  done < "$TMP/wanted"
+  while IFS=$'\t' read -r path sha bytes; do
+    if read -r code size <&3 && [[ "$size" =~ ^[0-9]+$ ]]; then
+      if [ "$size" -gt 0 ]; then   # BSD head refuses -c 0
+        tail -c +"$((offset + 1))" "$TMP/docs" | head -c "$size" > "$TMP/doc"
+        offset=$((offset + size))
+      else
+        : > "$TMP/doc"
+      fi
+      [ "$code" = 200 ] && place_verified "$TMP/doc" "$path" "$sha" "$bytes" && continue
+    fi
+    COMPLETE=0
+  done < "$TMP/wanted" 3< "$TMP/sizes"
 }
 
 # Removes documents the index no longer lists, then any directory left empty.
@@ -235,7 +261,7 @@ prune_docs() {
 commit_index() {
   [ "$COMPLETE" = 1 ] || return 0
   mv -f "$TMP/index.json" "$MAJOR_DIR/index.json" || exit 0
-  save_etag "$MAJOR_DIR/index.json" "$INDEX_ETAG"
+  save_etag "$MAJOR_DIR/index.etag" "$INDEX_ETAG"
 }
 
 # --- main ----------------------------------------------------------------------------
