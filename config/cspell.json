@@ -57,6 +57,7 @@
     "nohup",
     "opencode",
     "pasteable",
+    "pgrep",
     "pipefail",
     "PIPESTATUS",
     "Podfile",

@@ -21,6 +21,47 @@ deny() {
   exit 0
 }
 
+# Emit a one-line note for the session and stand aside. Unlike deny(), this prints no
+# permissionDecision, so it never approves a call: Claude Code's normal permission handling
+# still runs, and the note is added to the model's context as additionalContext. Used when a
+# blocked CLI command has to be let through because the MCP tool the denial points to is not
+# running, so the model learns why the shell command was allowed rather than redirected.
+note_and_allow() {
+  jq -n --arg context "$1" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      additionalContext: $context
+    }
+  }'
+  exit 0
+}
+
+# True when the Very Good CLI MCP server is running in this environment. Claude Code
+# launches it from .mcp.json as `very_good mcp`, a long-lived child process that lasts the
+# session. When the Dart SDK did not exist at session start -- a Claude cloud session that
+# installs it later -- the server never started, so the MCP tool a CLI denial would point to
+# does not exist and the shell command is the only way to run tests or create a project.
+#
+# Detected from the process table, not a marker file: the plugin ships no launcher script to
+# write one (#214 is closed and will not be implemented), and the hook payload for a Bash
+# call does not carry the session's MCP server list. Positive evidence of the process is the
+# only thing that counts as running; being unable to probe (no pgrep and no ps) reads as not
+# running, so a blocked command is let through rather than sent to a tool that may not exist.
+vgv_cli_server_running() {
+  if command -v pgrep &>/dev/null; then
+    # pgrep matches its ERE against each process's full argv and excludes itself, so an
+    # absolute path to the shim (~/.pub-cache/bin/very_good mcp) still counts.
+    pgrep -f 'very_good.* mcp' &>/dev/null && return 0
+    return 1
+  fi
+  if command -v ps &>/dev/null; then
+    # The [v] keeps grep from matching its own command line in the ps output.
+    ps ax 2>/dev/null | grep -Eq '[v]ery_good.* mcp' && return 0
+    return 1
+  fi
+  return 1
+}
+
 # True when the tool name identifies a Very Good CLI MCP tool. Claude Code names MCP
 # tools mcp__<server>__<tool>, and mcp__plugin_<plugin>_<server>__<tool> when the plugin
 # is installed from a marketplace; both carry the server segment this matches on.
