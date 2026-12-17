@@ -23,7 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 STUB_BIN="$WORK/bin"
 SERVER="$WORK/server"      # URL path -> file, with an optional <file>.etag sibling
 REQUESTS="$WORK/requests"  # one requested URL per line
-CALLS="$WORK/calls"        # one line per curl call: <parallel 0|1> <number of URLs>
+CALLS="$WORK/calls"        # one line per curl call: <number of URLs>
 CACHE_HOME="$WORK/cache"
 ROOT="$CACHE_HOME/very_good_engineering/bundles"
 ORIGIN="https://engineering.verygood.ventures"
@@ -31,10 +31,12 @@ BASE_PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 
 mkdir -p "$STUB_BIN"
 
-# The stub covers the two ways the hook calls curl: a single conditional GET
-# (-o, -D, -w, -H) and one --parallel run of URL/-o pairs passed as arguments.
-# It rejects -K, since the hook must not write a curl config file. $SERVER/offline
-# makes every request fail the way an unreachable host does.
+# The stub covers the two ways the hook calls curl: a single conditional GET that
+# prints headers and body to stdout (-i, -H) and one run of several URLs whose bodies
+# follow each other on stdout. Both report through -w '%{stderr}...'. It refuses to run
+# unless -q comes first, and rejects any option that names a file for curl to read or
+# write, since the hook must hand curl no path. $SERVER/offline makes every request
+# fail the way an unreachable host does.
 cat > "$STUB_BIN/curl" <<EOF
 #!/bin/bash
 SERVER="$SERVER"
@@ -43,49 +45,60 @@ CALLS="$CALLS"
 ORIGIN="$ORIGIN"
 EOF
 cat >> "$STUB_BIN/curl" <<'EOF'
-urls=(); outs=(); hdr=""; fmt=""; inm=""; parallel=0
+[ "${1:-}" = "-q" ] || { echo "stub curl: -q must come first" >&2; exit 2; }
+shift
+urls=(); fmt=""; inm=""; include=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -o) outs+=("$2"); shift ;;
-    -D) hdr=$2; shift ;;
+    -o|--output|-O|--remote-name|--output-dir|-D|--dump-header|-K|--config|-c|--cookie-jar|--etag-save|--trace|--trace-ascii|--stderr|--libcurl|--parallel)
+      echo "stub curl: $1 is not allowed" >&2; exit 2 ;;
     -w) fmt=$2; shift ;;
     -H) case "$2" in If-None-Match:*) inm=${2#If-None-Match: } ;; esac; shift ;;
-    -K|--config) echo "stub curl: config files are not allowed" >&2; exit 2 ;;
-    --parallel) parallel=1 ;;
-    --connect-timeout|--max-time|--max-filesize|--proto|--parallel-max) shift ;;
+    -i) include=1 ;;
+    --connect-timeout|--max-time|--max-filesize|--proto) shift ;;
     -*) ;;
     *) urls+=("$1") ;;
   esac
   shift
 done
-[ "${#urls[@]}" -eq "${#outs[@]}" ] \
-  || { echo "stub curl: ${#urls[@]} URLs but ${#outs[@]} -o" >&2; exit 2; }
-echo "$parallel ${#urls[@]}" >> "$CALLS"
+echo "${#urls[@]}" >> "$CALLS"
 
-serve() { # serve URL OUT HDR -> prints status
-  local u=$1 o=$2 h=$3 f etag=""
-  echo "$u" >> "$REQUESTS"
-  [ -e "$SERVER/offline" ] && return 7
-  f="$SERVER/${u#"$ORIGIN"/}"
-  [ -f "$f" ] || { echo 404; return 0; }
-  [ -f "$f.etag" ] && etag=$(cat "$f.etag")
-  if [ -n "$inm" ] && [ "$inm" = "$etag" ]; then
-    [ -n "$h" ] && printf 'HTTP/2 304\r\netag: %s\r\n\r\n' "$etag" > "$h"
-    : > "$o"; echo 304; return 0
-  fi
-  [ -n "$h" ] && printf 'HTTP/2 200\r\netag: %s\r\n\r\n' "$etag" > "$h"
-  cp "$f" "$o"; echo 200
+# report CODE HEADER_BYTES BODY_BYTES — what -w prints, on stderr when it asks for that.
+report() {
+  local out=${fmt#%\{stderr\}}
+  out=${out//%\{http_code\}/$1}
+  out=${out//%\{size_header\}/$2}
+  out=${out//%\{size_download\}/$3}
+  out=${out//\\n/$'\n'}
+  if [ "$out" != "$fmt" ] && [[ $fmt == %\{stderr\}* ]]; then printf '%s' "$out" >&2
+  else printf '%s' "$out"; fi
 }
 
-if [ "$parallel" = 1 ]; then
-  for i in "${!urls[@]}"; do
-    serve "${urls[$i]}" "${outs[$i]}" "" >/dev/null || exit 7
-  done
-  exit 0
-fi
-code=$(serve "${urls[0]}" "${outs[0]}" "$hdr") || { [ -n "$fmt" ] && printf '000'; exit 7; }
-[ -n "$fmt" ] && printf '%s' "$code"
-exit 0
+# serve URL — writes the response to stdout and reports it.
+serve() {
+  local u=$1 f etag="" code headers=""
+  echo "$u" >> "$REQUESTS"
+  [ -e "$SERVER/offline" ] && { report 000 0 0; return 7; }
+  f="$SERVER/${u#"$ORIGIN"/}"
+  if [ ! -f "$f" ]; then
+    code=404
+  else
+    [ -f "$f.etag" ] && etag=$(cat "$f.etag")
+    if [ -n "$inm" ] && [ "$inm" = "$etag" ]; then code=304; else code=200; fi
+  fi
+  [ "$include" = 1 ] && headers=$(printf 'HTTP/2 %s\r\netag: %s\r\n\r\n' "$code" "$etag")
+  printf '%s' "$headers"
+  if [ "$code" = 200 ]; then
+    cat "$f"
+    report 200 "${#headers}" "$(wc -c < "$f" | tr -d ' ')"
+  else
+    report "$code" "${#headers}" 0
+  fi
+}
+
+status=0
+for u in "${urls[@]}"; do serve "$u" || status=$?; done
+exit "$status"
 EOF
 chmod +x "$STUB_BIN/curl"
 
@@ -188,10 +201,10 @@ echo "sync-vge-standards"
 echo "  first sync"
 reset; baseline; run_hook
 check "cold cache downloads every document and announces the path" announces_only
-check "documents download in one parallel curl run, passed as arguments" \
-  bash -c '[ "$(grep -c "^1 " "$1")" = 1 ] && grep -qx "1 2" "$1"' _ "$CALLS"
-check "no curl config file is written" \
-  bash -c '! find "$1" -name "*.cfg" | grep -q .' _ "$CACHE_HOME"
+check "documents download in one curl run, URLs passed as arguments" \
+  bash -c 'grep -qx "2" "$1" && [ "$(grep -cvx "1" "$1")" = 1 ]' _ "$CALLS"
+check "no file but the cache's own is written" \
+  bash -c '[ -z "$(find "$1" -type f ! -name "*.json" ! -name "*.etag" ! -name "*.md")" ]' _ "$CACHE_HOME"
 check "documents land at their index path" \
   bash -c '[ "$(cat "$1/1/development/testing.md")" = "# Testing" ] && [ -f "$1/1/architecture/layers.md" ]' _ "$ROOT"
 check "manifest and index ETags are stored next to the content" \
@@ -243,6 +256,16 @@ publish_index i2 development/testing.md architecture/layers.md
 put_doc development/testing.md "# Testing v2 plus"
 run_hook
 check "a document failing the byte count is discarded" cached development/testing.md "# Testing"
+
+reset; publish_manifest 1 '[1]' m1
+put_doc a.md "# A"; put_doc b.md "# B gone"; put_doc c.md "# C"
+publish_index i1 a.md b.md c.md
+rm_doc b.md
+run_hook
+mid_run_gap() {
+  cached a.md "# A" && cached c.md "# C" && [ ! -e "$ROOT/1/b.md" ] && [ ! -e "$ROOT/1/index.etag" ]
+}
+check "a document missing mid-run does not shift the ones after it" mid_run_gap
 
 echo "  untrusted index entries"
 reset; publish_manifest 1 '[1]' m1; put_doc ok.md "# ok"

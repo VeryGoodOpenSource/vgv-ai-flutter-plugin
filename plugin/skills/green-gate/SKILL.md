@@ -52,16 +52,18 @@ Apply these to all green-gate work:
   `dart analyze`, `dart format`, and `very_good test` CLI commands instead, with the
   same coverage options and runner rules — nothing blocks them there.
   **When the plugin's hooks are installed but the MCP servers are not running** (a
-  Claude cloud session where the SDK arrived after the session started), the gates
-  split: `dart analyze` and `dart format` are not blocked pairs, so
-  `block-cli-workarounds.sh` lets them through and the analyze and format gates fall
-  back to the CLI; but that hook **always denies** `very_good test`, `flutter test`,
-  and `dart test` — it matches on the command text, not on MCP server state — so there
-  is no CLI fallback for the test and coverage gate. Reconnect or start the
-  very-good-cli MCP server (`/mcp`, or a new session, per `warn-missing-mcp.sh`) and
-  run the test gate through `mcp__very-good-cli__test`. Never route a blocked `test`
-  command around the hook with a wrapper script, and never silently block on the
-  missing server — reconnect it.
+  Claude cloud session where the SDK arrived after the session started), every gate
+  falls back to the CLI: `dart analyze` and `dart format` are not blocked pairs, and
+  `block-cli-workarounds.sh` also lets `very_good test` / `flutter test` / `dart test`
+  through once it detects the very-good-cli MCP server is not running, adding a note
+  that it did so — it no longer denies a test command the agent cannot route anywhere
+  else. Run the test and coverage gate through `very_good test` (or `flutter test` /
+  `dart test`) with the same coverage options and runner rules. Prefer the MCP tool
+  when it is available: reconnect or start the very-good-cli MCP server (`/mcp`, or a
+  new session, per `warn-missing-mcp.sh`) and run the test gate through
+  `mcp__very-good-cli__test`, which applies the standard timeouts and coverage
+  arguments. Never route around a live hook with a wrapper script, and never silently
+  block on the missing server.
 - **A plan-only request is still this skill's job** — when the user asks which
   tools, which arguments, or what order the gates run in and does not want a run
   yet, answer from this skill: the same tool calls (`mcp__dart__analyze_files`

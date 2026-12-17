@@ -250,7 +250,16 @@ if [ -z "$PAIR" ] && runs_its_argument "$CALL"; then
 fi
 
 if [ -n "$PAIR" ]; then
-  deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  # Only deny when the very_good_cli MCP server is actually running. A denial sends the
+  # agent to that server's MCP tool, so in a session where the server never started (a
+  # Claude cloud session that installs the Dart SDK after startup) it would point at a tool
+  # that does not exist; the agent then hides the command in a wrapper script the hook never
+  # sees and loses the tool's timeouts and coverage arguments. With the server down, let the
+  # command through with a one-line note instead.
+  if vgv_cli_server_running; then
+    deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  fi
+  note_and_allow "The very_good_cli MCP server is not running in this session, so '$PAIR' was allowed to run directly. Once the server is running (reconnect it with /mcp), prefer the MCP tool, which applies the standard timeouts and coverage arguments: $(hint_for "$PAIR")"
 fi
 
 exit 0
