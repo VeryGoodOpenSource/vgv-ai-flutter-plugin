@@ -10,8 +10,11 @@
 # analysis takes longer than a per-edit timeout still gets a result.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/vgv-cli-common.sh"
+# Sourced by its ${CLAUDE_PLUGIN_ROOT} path, never one computed from this script's place:
+# the plugin directory refuses a hook that loads a file it cannot name. Claude Code sets
+# the variable; the tests run this script directly, so it defaults to the plugin folder.
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+source "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/vgv-cli-common.sh"
 
 # Read the hook payload from stdin
 input=$(cat)

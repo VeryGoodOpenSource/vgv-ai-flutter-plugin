@@ -3,8 +3,11 @@
 # Output is injected into Claude's context (not displayed in the terminal).
 # Non-blocking — always exits 0.
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/vgv-cli-common.sh"
+# Sourced by its ${CLAUDE_PLUGIN_ROOT} path, never one computed from this script's place:
+# the plugin directory refuses a hook that loads a file it cannot name. Claude Code sets
+# the variable; the tests run this script directly, so it defaults to the plugin folder.
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+source "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/vgv-cli-common.sh"
 
 # Neither unreadable-version notice may imply the server is down: hooks and the MCP client
 # do not share a PATH, and under `claude plugin eval` the server is mocked and answers

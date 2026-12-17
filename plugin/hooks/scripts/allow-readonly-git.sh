@@ -12,8 +12,11 @@ if ! command -v jq &>/dev/null; then
   exit 0
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/vgv-cli-common.sh"
+# Sourced by its ${CLAUDE_PLUGIN_ROOT} path, never one computed from this script's place:
+# the plugin directory refuses a hook that loads a file it cannot name. Claude Code sets
+# the variable; the tests run this script directly, so it defaults to the plugin folder.
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+source "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/vgv-cli-common.sh"
 
 DENY_REASON="flutter-reviewer is read-only: only 'git diff' and 'git status' are allowed."
 

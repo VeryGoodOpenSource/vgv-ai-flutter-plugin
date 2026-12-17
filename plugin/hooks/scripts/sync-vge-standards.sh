@@ -148,6 +148,17 @@ require_tools() {
   fi
 }
 
+# Run on exit while the lock is held: drop the staging directory and the lock, then
+# print the path notice.
+release_lock() {
+  rm -rf "$TMP"
+  rmdir "$LOCK" 2>/dev/null
+  notice
+}
+
+# A signal ends the run through the EXIT trap, with status 0.
+stop_now() { exit 0; }
+
 # One sync at a time across sessions and plugins. A lock older than LOCK_STALE_MIN
 # belongs to a run that was killed, so it is taken over. Exits if another run holds it.
 take_lock() {
@@ -158,8 +169,10 @@ take_lock() {
     mkdir "$LOCK" 2>/dev/null || exit 0
   fi
   TMP=""
-  trap 'rm -rf "$TMP"; rmdir "$LOCK" 2>/dev/null; notice' EXIT
-  trap 'exit 0' TERM INT HUP
+  # Named functions, not quoted commands: the plugin directory reads a program inside a
+  # quoted string as an inline program it cannot follow.
+  trap release_lock EXIT
+  trap stop_now TERM INT HUP
 
   # Holding the lock, any staging directory left behind is from a killed run.
   rm -rf "$ROOT"/.tmp.* 2>/dev/null
