@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.2.1...v0.3.0) (2026-12-17)
+
+
+### Features
+
+* add small-machine concurrency guidance to testing skill ([#243](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/243)) ([64cde9b](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/64cde9bb2880fc87fbd8e9bef74904ecd44954dc))
+* analyze once per turn and run the Dart language server ([#244](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/244)) ([b910261](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/b9102610a57b82303bbd90d8741f83d313cbfe3b))
+
+
+### Bug Fixes
+
+* allow CLI commands when the very-good-cli MCP server isn't running ([#251](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/251)) ([2d63241](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/2d632413d058420d479d46010f47a46c11fa09c1))
+* cover hooks-installed/servers-down case in green-gate and testing skills ([#246](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/246)) ([b90c609](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/b90c6098787e53ce087cc848be7bcba929516528))
+* hand curl no computed write path in sync-vge-standards ([#252](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/252)) ([85bc04f](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/85bc04fbbc3c0eac6e103308a4a6aedcb845f2fd))
+* name each tool block-cli-workarounds looks up ([#253](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/253)) ([2f63c2e](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/2f63c2e698be1a993cbd6730ce192fb4e6fa8d77))
+* skip analyze and format hooks when dart cannot be found ([#240](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/240)) ([d6ee9c3](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/d6ee9c390b2c0e8c68d3868aca38ecf1b023dbcd))
+* skip CLI check for tools running on another machine ([#242](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/issues/242)) ([850f380](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/commit/850f3805108f8bc7f4a86e0e81c6b38b2eeca555))
+
 ## [0.2.1](https://github.com/VeryGoodOpenSource/vgv-ai-flutter-plugin/compare/v0.2.0...v0.2.1) (2026-12-15)
 
 
