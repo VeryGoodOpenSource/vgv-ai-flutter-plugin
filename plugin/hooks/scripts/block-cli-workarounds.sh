@@ -3,13 +3,16 @@
 # To block another command, add a hint line below and a test case.
 
 # Fail loudly rather than stand aside: a missing tool here would let every shell call
-# through unchecked, and silently.
-for tool in jq tr; do
-  if ! command -v "$tool" &>/dev/null; then
-    echo "$tool is required for block-cli-workarounds hook but not found" >&2
-    exit 1
-  fi
-done
+# through unchecked, and silently. Each tool is named literally: the plugin directory
+# cannot tell which program `command -v "$tool"` looks up, and refuses the script for it.
+if ! command -v jq &>/dev/null; then
+  echo "jq is required for block-cli-workarounds hook but not found" >&2
+  exit 1
+fi
+if ! command -v tr &>/dev/null; then
+  echo "tr is required for block-cli-workarounds hook but not found" >&2
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/vgv-cli-common.sh"
