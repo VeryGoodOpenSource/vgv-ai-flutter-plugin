@@ -78,107 +78,6 @@ deny_with_cli_check() {
   deny "$reason $WHOLE_CALL_REFUSED Matched: $matched. $PAIR_MAY_BE_AN_ARGUMENT"
 }
 
-# --- what the shell would treat as a command ---------------------------------
-#
-# No lexer, and no list of wrappers to maintain. Quoted text counts as data, except
-# where the shell would still run what is inside it, and every adjacent word pair is
-# tested against its basename.
-
-INERT="_"                      # stands in for text the shell will not run
-ANY_QUOTE="[\"']"
-
-# A backslash-escaped quote, $ or ` is literal text, not a quote or an expansion.
-escape_literals() {
-  printf '%s' "${1//\\[\"\'\$\`]/$INERT}"
-}
-
-# A heredoc whose delimiter is quoted (<<'X', <<-"X") expands nothing, so its body is
-# data. An unquoted <<X does expand $( ), so that body is left in place to be scanned.
-#
-# A quoted delimiter stops expansion, not execution: `bash <<'X'` and `cat <<'X' | sh`
-# feed the body to a shell, which runs it line by line. When the opening line invokes a
-# shell the body is a script, so it stays in place and is scanned like any other command.
-strip_quoted_heredocs() {
-  local quoted_delimiter='<<-?[[:space:]]*('"'"'[^'"'"']+'"'"'|"[^"]+")'
-  local feeds_a_shell='(^|[^[:alnum:]_])(eval|sh|bash|zsh)([^[:alnum:]_]|$)'
-  local kept="" delimiter="" line trimmed
-
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ -n "$delimiter" ]; then
-      # Drop the body. <<- may indent the terminator, and the delimiter is compared
-      # as text so nothing in it is ever read as a pattern.
-      trimmed=${line#"${line%%[![:space:]]*}"}
-      trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
-      [ "$trimmed" = "$delimiter" ] && delimiter=""
-      continue
-    fi
-
-    kept+="$line"$'\n'
-
-    # The shell test runs first on purpose: BASH_REMATCH holds the last match, so the
-    # delimiter has to be captured by the test that runs last.
-    if ! [[ $line =~ $feeds_a_shell ]] && [[ $line =~ $quoted_delimiter ]]; then
-      delimiter=${BASH_REMATCH[1]}
-      delimiter=${delimiter//\'/}
-      delimiter=${delimiter//\"/}
-    fi
-  done <<< "$1"
-
-  printf '%s' "$kept"
-}
-
-# Replaces every quoted span, walking the call from left to right. Taking the first
-# quote and then its partner is the shell's own rule, so an apostrophe inside "..."
-# can never open a span of its own and hide everything after it.
-#
-# Usage: collapse_quotes <text> <keep-single> <keep-double>. A kept span keeps its
-# contents, because the shell would still run them; every other span becomes INERT.
-collapse_quotes() {
-  local rest=$1 keep_single=$2 keep_double=$3
-  local out="" before quote body keep
-
-  while [ -n "$rest" ]; do
-    before=${rest%%$ANY_QUOTE*}
-    if [ "$before" = "$rest" ]; then      # nothing quoted is left
-      out+=$rest
-      break
-    fi
-
-    out+=$before
-    rest=${rest#"$before"}
-    quote=${rest:0:1}
-    rest=${rest:1}
-
-    if [[ $rest != *"$quote"* ]]; then    # unbalanced: leave the remainder alone
-      out+="$quote$rest"
-      break
-    fi
-
-    body=${rest%%"$quote"*}
-    rest=${rest#"$body$quote"}
-
-    if [ "$quote" = "'" ]; then keep=$keep_single; else keep=$keep_double; fi
-    if [ "$keep" = 1 ]; then out+=$body; else out+=$INERT; fi
-  done
-
-  printf '%s' "$out"
-}
-
-# The three readings of one call, in the order they are tried.
-as_written()      { collapse_quotes "$1" 0 0; }   # quotes are data
-as_substitution() { collapse_quotes "$1" 0 1; }   # but "$( )" runs
-as_eval_target()  { collapse_quotes "$1" 1 1; }   # and eval "" runs
-
-runs_substitution() {
-  case "$1" in *'$('* | *'`'*) return 0 ;; esac
-  return 1
-}
-
-runs_its_argument() {
-  local re='(^|[^[:alnum:]_])(eval|sh|bash|zsh) '
-  [[ $1 =~ $re ]]
-}
-
 # --- matching ----------------------------------------------------------------
 
 # Prints the first "<command> <subcommand>" pair the MCP tools cover, or nothing.
@@ -239,18 +138,7 @@ hint_for() {
   esac
 }
 
-CALL=$(escape_literals "$COMMAND")
-CALL=$(strip_quoted_heredocs "$CALL")
-
-PAIR=$(blocked_pair "$(as_written "$CALL")")
-
-if [ -z "$PAIR" ] && runs_substitution "$CALL"; then
-  PAIR=$(blocked_pair "$(as_substitution "$CALL")")
-fi
-
-if [ -z "$PAIR" ] && runs_its_argument "$CALL"; then
-  PAIR=$(blocked_pair "$(as_eval_target "$CALL")")
-fi
+PAIR=$(blocked_pair "$COMMAND")
 
 if [ -n "$PAIR" ]; then
   # Only deny when the very_good_cli MCP server is actually running. A denial sends the

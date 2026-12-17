@@ -12,7 +12,7 @@ description: >
   change. A conflict surfaced by a Dart or Flutter SDK bump belongs to dart-flutter-sdk-
   upgrade instead, even when very_good_analysis is the package blocking resolution.
 argument-hint: "[version]"
-allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_dart__pub mcp__plugin_vgv-ai-flutter-plugin_dart__analyze_files Bash(curl -s https://pub.dev/api/packages/very_good_analysis) Bash(jq -r *) Bash(flutter pub get *) Bash(dart pub get *) Bash(flutter analyze *) Bash(dart analyze *) Bash(git add *)
+allowed-tools: Read Glob Grep mcp__plugin_vgv-ai-flutter-plugin_dart__pub mcp__plugin_vgv-ai-flutter-plugin_dart__analyze_files Bash(jq -r *) Bash(flutter pub get *) Bash(dart pub get *) Bash(flutter analyze *) Bash(dart analyze *) Bash(git add *)
 effort: medium
 ---
 
@@ -51,11 +51,7 @@ Confirm two things before proceeding:
 1. **Target version** — use `$ARGUMENTS` as the target version when the user supplied one
    (e.g. `10.0.0`). If `$ARGUMENTS` is empty or still shows the literal text `$ARGUMENTS`
    (the host did not substitute it), fetch the latest from the pub.dev API and use
-   that. Don't ask — just look it up and proceed:
-
-   ```bash
-   curl -s https://pub.dev/api/packages/very_good_analysis | jq -r '.latest.version'
-   ```
+   that. Don't ask — just look it up with the `pub` tool and proceed.
 
    Tell the user which version you're upgrading to before making any changes.
 
