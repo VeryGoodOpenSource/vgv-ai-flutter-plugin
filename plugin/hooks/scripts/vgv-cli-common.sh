@@ -21,6 +21,23 @@ deny() {
   exit 0
 }
 
+# Absolute path to the marker a shipped MCP launcher writes while a server runs. The
+# launcher (see #214) creates it when the server starts and removes it when the server
+# stops, so a hook that would redirect a shell command to an MCP tool can first tell
+# whether that server — and so that tool — actually exists. Both the launcher and the
+# hook compute this from the same per-user cache root, keyed by the `.mcp.json` server
+# name, so they agree without passing anything between processes. A per-user cache, not a
+# world-writable /tmp subtree, so another user cannot plant a marker that relaxes this
+# session's enforcement.
+mcp_server_marker() {
+  printf '%s/vgv-ai-flutter-plugin/mcp/%s.running' "${XDG_CACHE_HOME:-$HOME/.cache}" "$1"
+}
+
+# True when the named MCP server's launcher currently marks it running.
+mcp_server_running() {
+  [ -f "$(mcp_server_marker "$1")" ]
+}
+
 # True when the tool name identifies a Very Good CLI MCP tool. Claude Code names MCP
 # tools mcp__<server>__<tool>, and mcp__plugin_<plugin>_<server>__<tool> when the plugin
 # is installed from a marketplace; both carry the server segment this matches on.

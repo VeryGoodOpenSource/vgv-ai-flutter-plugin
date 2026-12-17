@@ -53,6 +53,13 @@ stub_cli() {
 
 no_cli() { rm -f "$STUB_DIR/very_good"; }
 
+# Mark the very-good-cli MCP server running (or not), the way its shipped launcher does.
+# The hook reads the marker from ${XDG_CACHE_HOME:-$HOME/.cache}; HOME is the stub dir and
+# XDG_CACHE_HOME is unset in the run environment, so this writes where the hook looks.
+MARKER="$STUB_DIR/.cache/vgv-ai-flutter-plugin/mcp/very-good-cli.running"
+server_running() { mkdir -p "$(dirname "$MARKER")"; : > "$MARKER"; }
+server_stopped() { rm -f "$MARKER"; }
+
 # Install or remove a stubbed dart. The hooks only probe for its presence, so the stub
 # needs no behavior: it is what separates "dart is off this PATH" from "dart runs and
 # the version is still unreadable", which carry different diagnoses.
@@ -60,9 +67,10 @@ stub_dart() { printf '#!/bin/sh\nexit 0\n' > "$STUB_DIR/dart"; chmod +x "$STUB_D
 no_dart() { rm -f "$STUB_DIR/dart"; }
 
 # Run the hook on a payload. Sets LAST_RESULT to the permissionDecision ("deny"/"allow"),
-# "aside" when the hook exited 0 with no decision, or "exit:<status>" on a non-zero exit.
-# The full stdout is left in LAST_OUTPUT for reason assertions. These are globals rather
-# than printed values so that assertions do not have to call this in a subshell.
+# "note" when the hook stood aside but added context (allow-with-note), "aside" when the
+# hook exited 0 with no output at all, or "exit:<status>" on a non-zero exit. The full
+# stdout is left in LAST_OUTPUT for reason assertions. These are globals rather than
+# printed values so that assertions do not have to call this in a subshell.
 LAST_OUTPUT=""
 LAST_RESULT=""
 run_hook_payload() {
@@ -76,7 +84,16 @@ run_hook_payload() {
   elif [ -z "$LAST_OUTPUT" ]; then
     LAST_RESULT="aside"
   else
-    LAST_RESULT=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.permissionDecision // "malformed"')
+    local decision context
+    decision=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.permissionDecision // empty')
+    context=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.additionalContext // empty')
+    if [ -n "$decision" ]; then
+      LAST_RESULT="$decision"
+    elif [ -n "$context" ]; then
+      LAST_RESULT="note"
+    else
+      LAST_RESULT="malformed"
+    fi
   fi
 }
 
@@ -113,6 +130,35 @@ assert_allowed() {
   fi
 }
 
+# A blocked pair, but the server it redirects to is down: the hook stands aside and adds a
+# note rather than denying. "note" is a stand-aside with additionalContext, so the tool
+# call still proceeds under normal permission handling.
+assert_noted() {
+  local cmd="$1"
+  run_hook "$cmd"
+  if [ "$LAST_RESULT" = "note" ]; then
+    printf "  \033[32mPASS\033[0m  noted:    %s\n" "$(label_of "$cmd")"
+    PASSED=$((PASSED + 1))
+  else
+    printf "  \033[31mFAIL\033[0m  expected note but got %s:  %s\n" "$LAST_RESULT" "$(label_of "$cmd")"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
+# Assert that the last hook output's additionalContext contains a string.
+assert_context_contains() {
+  local needle="$1" label="$2"
+  local context
+  context=$(echo "$LAST_OUTPUT" | jq -r '.hookSpecificOutput.additionalContext // ""')
+  if [[ "$context" == *"$needle"* ]]; then
+    printf "  \033[32mPASS\033[0m  note mentions %-14s %s\n" "'$needle':" "$label"
+    PASSED=$((PASSED + 1))
+  else
+    printf "  \033[31mFAIL\033[0m  note lacks '%s':  %s\n    got: %s\n" "$needle" "$label" "$context"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
 # Assert that the last hook output's permissionDecisionReason contains a string.
 assert_reason_contains() {
   local needle="$1" label="$2"
@@ -131,6 +177,9 @@ assert_reason_contains() {
 
 echo "=== block-cli-workarounds tests ==="
 stub_cli 1.6.0
+# Most cases below assert a block, which only happens when the server the hook redirects
+# to is running. Mark it running for them; the "server not running" section stops it.
+server_running
 echo ""
 echo "--- Should be BLOCKED ---"
 assert_blocked "dart test"
@@ -434,6 +483,51 @@ assert_reason_contains "none of it ran" "chained command, missing CLI"
 stub_cli
 assert_blocked "python3 edit_pubspec.py && dart test"
 assert_reason_contains "none of it ran" "chained command, CLI that cannot run"
+
+echo ""
+echo "--- MCP server not running: allow with a note (issue #236) ---"
+#
+# When the very_good_cli MCP server is down, the tool the denial points to does not exist,
+# so the hook stands aside and leaves a note instead. Otherwise the agent is sent to a
+# missing tool and hides the command in a wrapper script the hook never sees.
+
+# With the server marked running, a blocked pair is still denied.
+stub_cli 1.6.0
+server_running
+assert_blocked "flutter test"
+assert_blocked "very_good create flutter_app --project-name my_app"
+
+# With no marker, the same commands are allowed with a note.
+server_stopped
+assert_noted "flutter test"
+assert_noted "dart test --coverage"
+assert_noted "very_good create flutter_app --project-name my_app"
+assert_noted "fvm flutter test"
+
+# The note names the command and says the server is not running.
+assert_noted "flutter test"
+assert_context_contains "not running" "note says the server is down"
+assert_context_contains "flutter test" "note names the command that was allowed"
+
+# A command that was never blocked still stands aside cleanly, with no note.
+assert_allowed "dart analyze lib/foo.dart"
+
+# No dart on PATH and no marker: still allowed with a note. The missing SDK is the shell's
+# problem to report; the hook does not deny on a server that is not there to redirect to.
+stub_cli
+no_dart
+server_stopped
+assert_noted "flutter test"
+assert_noted "dart test"
+
+# And with no CLI installed at all, a down server is still allow-with-note, not a denial.
+no_cli
+server_stopped
+assert_noted "flutter test"
+
+# Restore a running server and a current CLI for any later additions.
+stub_cli 1.6.0
+server_running
 
 echo ""
 echo "=== Results: $PASSED passed, $FAILED failed ==="

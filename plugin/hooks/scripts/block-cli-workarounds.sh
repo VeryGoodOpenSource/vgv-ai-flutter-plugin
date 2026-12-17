@@ -43,6 +43,29 @@ WHOLE_CALL_REFUSED="This whole shell call was refused, so none of it ran: run an
 # the command, so printing that remedy would hand out a bypass with every denial.
 PAIR_MAY_BE_AN_ARGUMENT="The match is on an adjacent command and subcommand anywhere in the call, so an argument that reads like one is refused too."
 
+# The server the blocked pairs redirect to. Every pair this hook covers — flutter/dart
+# test and create, dart run test, very_good test/create/packages/dart — is served by the
+# very_good_cli MCP tools, so one server name gates them all. The `dart` server never
+# gates a denial here.
+MCP_SERVER="very-good-cli"
+
+# The command is blocked, but the server it would be redirected to is not running, so the
+# MCP tool does not exist to use instead. Stand aside — exit 0 with no permission decision,
+# since the plugin directory refuses a PreToolUse hook that can approve a call — and leave
+# one line of context so the agent runs the command directly instead of hunting for a tool
+# that is not there or hiding the call in a wrapper script the hook never sees.
+allow_with_note() {
+  local matched="$1"
+  local note="The ${MCP_SERVER} MCP server is not running, so its test/create tools are unavailable: run '${matched}' directly this time, and switch to the very_good_cli MCP tool once the server is connected."
+  jq -n --arg context "$note" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      additionalContext: $context
+    }
+  }'
+  exit 0
+}
+
 # Deny with a reason that fits the CLI status.
 deny_with_cli_check() {
   local mcp_hint="$1" matched="$2"
@@ -247,7 +270,16 @@ if [ -z "$PAIR" ] && runs_its_argument "$CALL"; then
 fi
 
 if [ -n "$PAIR" ]; then
-  deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  # Only redirect to the MCP tool when its server is actually running. When the matching
+  # server is down — a Claude cloud session where the SDK arrived after startup, or any
+  # host that never connected it — the tool does not exist, so denying would send the
+  # agent to a dead end. Allow the command and say why instead. This supersedes the CLI
+  # status branches in deny_with_cli_check: with no server there is nothing to redirect to.
+  if mcp_server_running "$MCP_SERVER"; then
+    deny_with_cli_check "$(hint_for "$PAIR")" "$PAIR"
+  else
+    allow_with_note "$PAIR"
+  fi
 fi
 
 exit 0
