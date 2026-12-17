@@ -94,20 +94,16 @@ is_shell_tool() {
   esac
 }
 
-# Resolve the very_good binary. `dart pub global activate` installs it to
-# ~/.pub-cache/bin, which an interactive shell adds to PATH but a hook subprocess does
-# not necessarily inherit, so fall back to the pub-cache location before giving up.
-resolve_vgv_bin() {
-  if command -v very_good &>/dev/null; then
-    command -v very_good
-    return 0
-  fi
-  local fallback="${PUB_CACHE:-$HOME/.pub-cache}/bin/very_good"
-  if [ -x "$fallback" ]; then
-    echo "$fallback"
-    return 0
-  fi
-  return 1
+# Find very_good. `dart pub global activate` installs it to ~/.pub-cache/bin, which an
+# interactive shell adds to PATH but a hook subprocess does not necessarily inherit, so
+# fall back to the pub-cache location before giving up. It puts that directory on PATH
+# rather than printing a path, so very_good runs by name: the plugin directory refuses a
+# program run through a variable. Call it directly, not in $( ).
+find_vgv_cli() {
+  command -v very_good &>/dev/null && return 0
+  local dir="${PUB_CACHE:-$HOME/.pub-cache}/bin"
+  [ -x "$dir/very_good" ] || return 1
+  PATH="$dir:$PATH"
 }
 
 # Resolve the dart executable. A hook subprocess does not inherit an interactive shell's
@@ -137,15 +133,14 @@ resolve_dart() {
 # either as "not installed". dart_missing is a PATH without dart, which the very_good
 # shim needs to exec at all; unverifiable is dart present and the version still empty.
 check_vgv_cli() {
-  local vgv_bin
-  if ! vgv_bin=$(resolve_vgv_bin); then
+  if ! find_vgv_cli; then
     echo "not_installed"
     return
   fi
   # A stale snapshot sends the shim through `dart pub global run`, which prints pub's
   # chatter to stdout ahead of the version, so the match must look past the first line.
   # Anchoring keeps a version-shaped fragment of a path in that chatter from winning.
-  VERSION=$("$vgv_bin" --version 2>/dev/null | grep -m1 -oE '^[0-9]+[.][0-9]+[.][0-9]+$')
+  VERSION=$(very_good --version 2>/dev/null | grep -m1 -oE '^[0-9]+[.][0-9]+[.][0-9]+$')
   if [ -z "$VERSION" ]; then
     # Blaming PATH for every unreadable version sends users to edit profiles that were
     # never at fault, so only say that when dart really is absent.

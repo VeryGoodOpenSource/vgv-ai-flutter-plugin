@@ -32,9 +32,12 @@ session=${session:-default}
 # pre-create it and plant a <session>.last symlink the printf below would follow.
 state_dir="${XDG_CACHE_HOME:-$HOME/.cache}"
 state_dir="${state_dir%/}/vgv-ai-flutter-plugin/analyze"
-list_file="$state_dir/$session.files"
+# The session names the directory, never a file: the plugin directory refuses a write to
+# a file whose name is built at run time.
+session_dir="$state_dir/$session"
+list_file="$session_dir/files"
 # The output of the last blocking run, so a stop that already sent it can end the turn.
-last_file="$state_dir/$session.last"
+last_file="$session_dir/last"
 
 # Prints the directory of the package that holds $1 when its dependencies are not
 # resolved, and fails otherwise. The package is the nearest directory with a
@@ -71,7 +74,7 @@ record_edit() {
   if dir=$(CDPATH='' cd -- "$(dirname -- "$file_path")" 2>/dev/null && pwd); then
     file_path="$dir/${file_path##*/}"
   fi
-  (umask 077 && mkdir -p "$state_dir")
+  (umask 077 && mkdir -p "$session_dir")
   grep -qxF -- "$file_path" "$list_file" 2>/dev/null || printf '%s\n' "$file_path" >> "$list_file"
 }
 
