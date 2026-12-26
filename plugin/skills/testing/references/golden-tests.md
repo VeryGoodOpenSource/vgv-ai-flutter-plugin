@@ -2,7 +2,8 @@
 
 How to write a golden test, from setup to scenarios, is the synced VGE standard
 `development/testing/testing_golden_file.md` listed under **VGE Standards** in `SKILL.md`. Read it
-before writing one. This file covers only tagging and running.
+before writing one. This file covers tagging, running, and scenarios that contain a
+`LayoutBuilder`.
 
 ## Tagging Golden Tests
 
@@ -25,6 +26,33 @@ goldenTest(
   ),
 );
 ```
+
+## Scenarios With a LayoutBuilder
+
+By default, `GoldenTestGroup` puts its scenarios in a `Table` with intrinsic column widths, which asks
+every child for its intrinsic size. A `LayoutBuilder` anywhere in a scenario cannot answer, so the test
+throws "LayoutBuilder does not support returning intrinsic dimensions". Give the columns a fixed width:
+
+```dart
+goldenTest(
+  'renders MyResponsiveWidget',
+  fileName: 'my_responsive_widget',
+  tags: [TestTag.golden],
+  builder: () => GoldenTestGroup(
+    columnWidthBuilder: (_) => const FixedColumnWidth(900),
+    children: [
+      GoldenTestScenario(
+        name: 'wide',
+        child: const MyResponsiveWidget(),
+      ),
+    ],
+  ),
+);
+```
+
+Pick a width past the breakpoint that the scenario shows. Scenario padding set in a custom
+`GoldenTestTheme` comes off that width. To show the narrow layout in the same group, limit that scenario with
+`constraints: const BoxConstraints(maxWidth: 400)`.
 
 ## Running and Updating Goldens
 

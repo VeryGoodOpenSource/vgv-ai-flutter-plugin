@@ -153,7 +153,7 @@ void main() {
 - [references/mocktail.md](references/mocktail.md) — mocks and fakes, stubbing, argument matchers, verification, fallback values
 - [references/test-patterns.md](references/test-patterns.md) — `setUp`/`tearDown` lifecycle and patterns for async, streams, exceptions, `Equatable`, and callbacks
 - [references/widget-tests.md](references/widget-tests.md) — full Bloc-backed widget test, themes/localization in `pumpApp`, pumping methods, image tests with `precacheTestImage`, finders, and interactions
-- [references/golden-tests.md](references/golden-tests.md) — per-test golden tagging, running/updating goldens via the MCP `test` tool, and golden diffs after a Flutter upgrade
+- [references/golden-tests.md](references/golden-tests.md) — per-test golden tagging, scenarios that contain a `LayoutBuilder`, running/updating goldens via the MCP `test` tool, and golden diffs after a Flutter upgrade
 - [references/matchers.md](references/matchers.md) — matchers quick reference, including `isSemantics` over the deprecated `containsSemantics`
 - [references/configuration.md](references/configuration.md) — `dart_test.yaml` configuration (tags, platform overrides) and running tests via the MCP `test` tool
 - [references/coverage.md](references/coverage.md) — coverage patterns and package/imports reference
